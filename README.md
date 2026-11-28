@@ -31,6 +31,22 @@ Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietri
 
 No lado direito da faixa, antes dos limites, ficam os botões **Review** e **Audit**, nesta ordem: Review, Audit, 5h, Sem. Eles rodam as skills sem contexto. Se a sessão foi aberta antes de as skills existirem, o botão avisa com uma mensagem rápida; nesse caso, reinicie a sessão.
 
+## Instalar
+
+No prompt do Claude Code:
+
+```
+/plugin install cc-bezel --marketplace RodrigoGalter/cc-bezel
+```
+
+Em um terminal:
+
+```bash
+claude plugin install cc-bezel --marketplace RodrigoGalter/cc-bezel
+```
+
+No app desktop, onde `/plugin` não roda: clique em + ao lado da caixa de texto, depois em Plugins, "Add marketplace" com `RodrigoGalter/cc-bezel`, e então "Add plugin". O instalador lê a branch padrão do repositório.
+
 ## Usar localmente
 
 ```bash

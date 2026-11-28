@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "cc-bezel",
+  "description": "A bar above the Claude Code prompt: project and branch, the 5h and weekly limits, and the prompt cache's remaining time.",
+  "owner": {
+    "name": "Rodrigo Galter",
+    "url": "https://github.com/RodrigoGalter"
+  },
+  "plugins": [
+    {
+      "name": "cc-bezel",
+      "description": "A bar above the prompt: project and branch, Review and Audit buttons, the 5h and weekly limits, and a fill that empties with the prompt cache.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}
