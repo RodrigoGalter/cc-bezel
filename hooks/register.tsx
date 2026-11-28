@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
-import type { BezelLimits, BezelRepo } from '../types'
+import type { BezelCache, BezelLimits, BezelRepo } from '../types'
 
 const repo = atom(
   { plugin: 'cc-bezel', key: 'repo' } as const,
@@ -12,7 +12,87 @@ const limits = atom(
   { fiveHour: null, sevenDay: null } as BezelLimits,
 )
 
+const cache = atom(
+  { plugin: 'cc-bezel', key: 'cache' } as const,
+  { at: null, ttlMs: 3_600_000 } as BezelCache,
+)
+// the last time the fill was recomputed: a write redraws the bar
+const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
+
 const REFRESH_MS = 5000
+const HOUR_MS = 3_600_000
+const FIVE_MIN_MS = 300_000
+
+type Rgb = readonly [number, number, number]
+
+const GREEN: Rgb = [63, 185, 80]
+const YELLOW: Rgb = [227, 179, 65]
+const RED: Rgb = [248, 81, 73]
+const GRAY: Rgb = [128, 128, 128]
+const FILL_ALPHA = 0.35
+const TRACK_ALPHA = 0.14
+// terminals draw no alpha: the tint is blended onto this (a dark terminal)
+const TERMINAL_BASE: Rgb = [24, 24, 24]
+
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+]
+
+// What is left of the cache's life, as the fill and its colour. The colour runs
+// green (full) to yellow (half) to red (5 minutes left) to gray (gone), blending
+// all the way. The red mark is 5 minutes, or a quarter of a short lifetime.
+function cacheView(now: number, state: BezelCache): { fill: number; rgb: Rgb } {
+  if (state.at === null) return { fill: 0, rgb: GRAY }
+
+  const ttl = state.ttlMs
+  const left = state.at + ttl - Math.max(now, state.at)
+  const half = ttl / 2
+  const red = Math.min(FIVE_MIN_MS, ttl / 4)
+
+  if (left <= 0) return { fill: 0, rgb: GRAY }
+
+  const rgb =
+    left >= half
+      ? mix(YELLOW, GREEN, (left - half) / (ttl - half))
+      : left >= red
+        ? mix(RED, YELLOW, (left - red) / (half - red))
+        : mix(GRAY, RED, left / red)
+
+  return { fill: Math.min(1, left / ttl), rgb }
+}
+
+const toColor = (surface: string, rgb: Rgb, alpha: number) => {
+  if (surface !== 'terminal') {
+    return `rgba(${rgb.map(Math.round).join(', ')}, ${alpha})`
+  }
+
+  const hex = mix(TERMINAL_BASE, rgb, alpha)
+    .map(c => Math.round(c).toString(16).padStart(2, '0'))
+    .join('')
+
+  return `#${hex}`
+}
+
+// Two layers under the text: the empty track, and the fill that shrinks with the
+// cache. Both are see-through (rgba) where the surface draws alpha.
+function fillLayers(Box: any, surface: string, now: number, state: BezelCache) {
+  const { fill, rgb } = cacheView(now, state)
+
+  return [
+    <Box
+      position="absolute" top={0} bottom={0} left={0} right={0}
+      backgroundColor={toColor(surface, GRAY, TRACK_ALPHA)}
+    />,
+    fill > 0 ? (
+      <Box
+        position="absolute" top={0} bottom={0} left={0} width={`${Math.round(fill * 100)}%`}
+        backgroundColor={toColor(surface, rgb, FILL_ALPHA)}
+      />
+    ) : null,
+  ]
+}
 
 const toLimits = (windows: SessionRateLimit[]): BezelLimits => ({
   fiveHour: windows.find(w => w.kind === 'five_hour')?.percentUsed ?? null,
@@ -75,6 +155,19 @@ async function syncTheme($: EngineInterface) {
   }
 }
 
+// One beat of the timer: the branch, and the clock the fill is drawn from.
+async function pulse($: EngineInterface) {
+  await refreshRepo($)
+
+  const { at, ttlMs } = await read($, cache)
+  const now = await $.clock.now()
+
+  // once the cache is gone the bar no longer changes: stop redrawing it
+  if (at !== null && now < at + ttlMs + REFRESH_MS) {
+    await update($, tick, () => now)
+  }
+}
+
 async function refreshRepo($: EngineInterface) {
   try {
     const root = await $.session.root()
@@ -109,7 +202,7 @@ export const register: Register = on => {
     await refreshLimits($)
     await syncTheme($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
-    $.clock.every(REFRESH_MS, () => refreshRepo($))
+    $.clock.every(REFRESH_MS, () => pulse($))
 
     return next(e)
   })
@@ -138,6 +231,32 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Every request of the main loop renews the prompt cache; its lifetime counts
+  // from the moment the request was sent.
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId) {
+      return yield* next(e)
+    }
+
+    const sentAt = await $.clock.now()
+    const result = yield* next(e)
+    const usage = result.usage
+
+    if (usage && usage.cache_read_input_tokens + usage.cache_creation_input_tokens > 0) {
+      const wrote1h = (usage.ephemeral_1h_input_tokens ?? 0) > 0
+      const wrote5m = (usage.ephemeral_5m_input_tokens ?? 0) > 0
+
+      await update($, cache, prev => ({
+        at: sentAt,
+        // a read alone leaves the lifetime of the last write as it was
+        ttlMs: wrote1h ? HOUR_MS : wrote5m ? FIVE_MIN_MS : prev.ttlMs,
+      }))
+      await update($, tick, () => sentAt)
+    }
+
+    return result
+  })
+
   on('turn.complete', async ($, e, next) => {
     await refreshRepo($)
 
@@ -151,11 +270,14 @@ export const register: Register = on => {
 
     const { project, branch } = await read($, repo)
     const { fiveHour, sevenDay } = await read($, limits)
+    const state = await read($, cache)
+    const now = await read($, tick)
     const { Box, Text } = $.ui.resolve(e)
 
     return (
-      <Box position="absolute" top={0} left={0} right={0} paddingX={1}>
-        <Box flexDirection="row" justifyContent="space-between">
+      <Box position="absolute" top={0} left={0} right={0} height={1} paddingX={1}>
+        {fillLayers(Box, e.surface, now, state)}
+        <Box flexDirection="row" justifyContent="space-between" flexGrow={1}>
           <Box flexShrink={1}>
             <Text wrap="truncate-end" bold>
               {branch ? `${project || '…'} ⎇ ${branch}` : project || '…'}
@@ -176,12 +298,15 @@ export const register: Register = on => {
 
     const { project, branch } = await read($, repo)
     const { fiveHour, sevenDay } = await read($, limits)
+    const state = await read($, cache)
+    const now = await read($, tick)
     const { Box, Button, Text } = $.ui.resolve(e)
 
     const pct = formatPct
 
     return (
       <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
+        {fillLayers(Box, e.surface, now, state)}
         <Box flexShrink={1}>
           <Text wrap="truncate-end">
             <Text bold color="cyan">{project || '…'}</Text>
