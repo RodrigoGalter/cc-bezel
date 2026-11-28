@@ -1,0 +1,7 @@
+{
+  "name": "cc-bezel",
+  "version": "0.1.0",
+  "description": "Barra acima do prompt: projeto e branch à esquerda, uso do limite de 5h e semanal à direita.",
+  "types": "./types/index.d.ts",
+  "license": "MIT"
+}
