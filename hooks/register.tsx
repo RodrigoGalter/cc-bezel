@@ -196,6 +196,15 @@ async function pulse($: EngineInterface) {
   }
 }
 
+// Everything the bar and the phone backdrop draw. Read while drawing, so a write to
+// any of the five values redraws them.
+async function readBar($: EngineInterface) {
+  const { project, branch } = await read($, repo)
+  const { fiveHour, sevenDay } = await read($, limits)
+
+  return { project, branch, fiveHour, sevenDay, state: await read($, cache), now: await read($, tick) }
+}
+
 async function syncPhone($: EngineInterface) {
   await syncTheme($)
   await syncStatus($)
@@ -311,10 +320,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    const { project, branch } = await read($, repo)
-    const { fiveHour, sevenDay } = await read($, limits)
-    const state = await read($, cache)
-    const now = await read($, tick)
+    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
     const { Box, Text } = $.ui.resolve(e)
 
     return (
@@ -339,10 +345,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    const { project, branch } = await read($, repo)
-    const { fiveHour, sevenDay } = await read($, limits)
-    const state = await read($, cache)
-    const now = await read($, tick)
+    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
     const { Box, Button, Text } = $.ui.resolve(e)
 
     return (

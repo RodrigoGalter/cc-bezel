@@ -40,6 +40,12 @@ function store(initial: Record<string, unknown>) {
   }
 }
 
+// Serves a store to the plugin: `state.get` reads it and `state.set` writes it.
+function serve(on: any, state: ReturnType<typeof store>) {
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+}
+
 async function barAt(
   $: any,
   on: any,
@@ -48,8 +54,7 @@ async function barAt(
   now: number,
 ) {
   const state = store({ cache, tick: now })
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  serve(on, state)
 
   const ui = await $.ui.mount({ ...BAND, surface })
   const boxes = (await ui.findAll({ type: 'Box' })) as { props: Record<string, unknown> }[]
@@ -158,8 +163,7 @@ test('a terminal draws no alpha: the tint is blended onto a dark base', async ($
 
 async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>) {
   const state = store({ cache: initialCache })
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  serve(on, state)
   on('clock.now', () => ({ value: 7000 }))
   on('turn.step', async function* () {
     return {
@@ -211,8 +215,7 @@ function phoneRig($: any, on: any, initial: Record<string, unknown> = {}) {
   const clears: unknown[] = []
   let surfaces: string[] = ['terminal']
 
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  serve(on, state)
   on('session.surfaces', () => ({ value: surfaces }))
   on('theme.set', (_: unknown, e: any) => {
     themes.push(e)
@@ -285,8 +288,7 @@ test('with the phoneBackdrop option off the theme is never touched', { options: 
 
 test('a measure keeps the 5h and weekly windows and drops the others', async ($: any, on: any) => {
   const state = store({})
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  serve(on, state)
   on('session.surfaces', () => ({ value: ['terminal'] }))
   on('ui.status', () => ({ value: undefined }))
   on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
@@ -366,34 +368,15 @@ test('a Review button the session cannot run says so in a toast', async ($: any,
 // --- the branch is read again after a failed write
 
 test('a branch write that failed is tried again on the next beat', async ($: any, on: any) => {
-  const state = store({})
   let isRefused = true
+  const rig = sessionRig($, on, { branch: 'feature', isRefused: () => isRefused })
 
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => {
-    if (isRefused && e.key === 'repo') {
-      // another write keeps beating this one: nothing is stored
-      return { value: { isSet: false, version: 0 } }
-    }
-    return state.set(e.key, e.value)
-  })
-  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
-  on('session.root', () => ({ value: '/work/cc-bezel' }))
-  on('vcs.detect', () => ({
-    vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: 'feature', defaultBranch: 'main', remote: null,
-  }))
-  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
-  on('session.surfaces', () => ({ value: ['terminal'] }))
-  on('clock.now', () => ({ value: 1000 }))
-  on('clock.every', () => ({ value: {} }))
-  on('ui.status', () => ({ value: undefined }))
-
-  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
-  expect(state.values.repo).toEqual({ project: 'p', branch: 'b' })
+  await rig.start()
+  expect(rig.values.repo).toEqual({ project: 'p', branch: 'b' })
 
   isRefused = false
-  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
-  expect(state.values.repo).toEqual({ project: 'cc-bezel', branch: 'feature' })
+  await rig.start()
+  expect(rig.values.repo).toEqual({ project: 'cc-bezel', branch: 'feature' })
 })
 
 // --- a cache of five minutes, and the beat after a long gap
@@ -420,26 +403,45 @@ test('a fresh 5-minute cache is green and full', async ($: any, on: any) => {
   expect(fresh.fill?.backgroundColor).toBe('rgba(63, 185, 80, 0.35)')
 })
 
-// Starts a session the way the engine does, with the clock at `nowMs`: the start runs one beat.
-async function startAt($: any, on: any, initial: Record<string, unknown>, nowMs: number) {
-  const state = store(initial)
+// The mocks a session start needs, in one place. `isRefused` makes writes of the repo
+// lose to another writer; `noRepo` puts the folder outside a working copy.
+function sessionRig(
+  $: any,
+  on: any,
+  o: { initial?: Record<string, unknown>; nowMs?: number; root?: string; branch?: string; noRepo?: boolean; isRefused?: () => boolean } = {},
+) {
+  const state = store(o.initial ?? {})
+  const root = o.root ?? '/work/cc-bezel'
 
   on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  on('state.set', (_: unknown, e: any) =>
+    o.isRefused?.() && e.key === 'repo' ? { value: { isSet: false, version: 0 } } : state.set(e.key, e.value),
+  )
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
-  on('session.root', () => ({ value: '/work/cc-bezel' }))
-  on('vcs.detect', () => ({
-    vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: 'main', defaultBranch: 'main', remote: null,
-  }))
+  on('session.root', () => ({ value: root }))
+  on('vcs.detect', () =>
+    o.noRepo
+      ? null
+      : { vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: o.branch ?? 'main', defaultBranch: 'main', remote: null },
+  )
   on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
   on('session.surfaces', () => ({ value: ['terminal'] }))
-  on('clock.now', () => ({ value: nowMs }))
+  on('clock.now', () => ({ value: o.nowMs ?? 1000 }))
   on('clock.every', () => ({ value: {} }))
   on('ui.status', () => ({ value: undefined }))
 
-  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
+  return {
+    values: state.values,
+    start: () => $.session.start({ cwd: root, surface: 'terminal', isInteractive: true }),
+  }
+}
 
-  return state.values
+// Starts a session with the clock at `nowMs`: the start runs one beat.
+async function startAt($: any, on: any, initial: Record<string, unknown>, nowMs: number) {
+  const rig = sessionRig($, on, { initial, nowMs })
+  await rig.start()
+
+  return rig.values
 }
 
 test('after a long gap the first beat draws the expired cache, not the old reading', async ($: any, on: any) => {
@@ -464,20 +466,9 @@ test('a cache not seen yet draws nothing to catch up on', async ($: any, on: any
 // --- the project name on Windows
 
 test('a Windows project path gives the folder name, not the whole path', async ($: any, on: any) => {
-  const state = store({})
-  on('state.get', (_: unknown, e: any) => state.get(e.key))
-  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
-  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
-  on('session.root', () => ({ value: 'C:\\Users\\me\\cc-bezel\\' }))
   // not in a working copy: the label falls back to the session's root
-  on('vcs.detect', () => null)
-  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
-  on('session.surfaces', () => ({ value: ['terminal'] }))
-  on('clock.now', () => ({ value: 1000 }))
-  on('clock.every', () => ({ value: {} }))
-  on('ui.status', () => ({ value: undefined }))
+  const rig = sessionRig($, on, { root: 'C:\\Users\\me\\cc-bezel\\', noRepo: true })
+  await rig.start()
 
-  await $.session.start({ cwd: 'C:\\Users\\me\\cc-bezel', surface: 'terminal', isInteractive: true })
-
-  expect(state.values.repo).toEqual({ project: 'cc-bezel', branch: null })
+  expect(rig.values.repo).toEqual({ project: 'cc-bezel', branch: null })
 })
