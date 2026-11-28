@@ -16,7 +16,7 @@ Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietri
 - `/cc-bezel:review [alvo]` revisa uma mudança: lê o diff e o código que ele toca, e procura bugs, riscos, problemas de escala, testes faltando, lentidão e o que dá para enxugar. Sem alvo, revisa o que está sem commit (ou o último commit).
 - `/cc-bezel:audit [contexto]` audita o repositório. O **contexto** é opcional e livre: uma pasta (`src/api`), um fluxo (`o checkout`), um foco (`segurança`) ou a carga esperada (`milhares de usuários ao mesmo tempo`). Sem contexto, audita tudo.
 
-A faixa tem os botões **Review** e **Audit**, que rodam os comandos sem contexto.
+No lado direito da faixa, antes dos limites, ficam os botões **Review** e **Audit**, nesta ordem: Review, Audit, 5h, Sem. Eles rodam as skills sem contexto.
 
 ## Usar localmente
 
