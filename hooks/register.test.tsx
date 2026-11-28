@@ -38,7 +38,7 @@ test('the band draws on every surface', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    expect(await ui.find({ type: 'Text', text: /Semanal/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Sem/ })).toBeTruthy()
     await ui.unmount()
   }
 })

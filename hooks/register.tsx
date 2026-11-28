@@ -47,7 +47,7 @@ async function syncStatus($: EngineInterface) {
     const { fiveHour, sevenDay } = await read($, limits)
     const where = branch ? `${project} ⎇ ${branch}` : project || '…'
 
-    $.ui.status(`${where}  ·  5h ${formatPct(fiveHour)}  ·  Semanal ${formatPct(sevenDay)}`)
+    $.ui.status(`${where}  ·  5h ${formatPct(fiveHour)}  ·  Sem ${formatPct(sevenDay)}`)
   } catch {
     // the band still draws where the surface has it
   }
@@ -144,7 +144,7 @@ export const register: Register = on => {
             <Text dimColor>5h </Text>
             <Text bold color={colorFor(fiveHour)}>{pct(fiveHour)}</Text>
             <Text dimColor>{'  ·  '}</Text>
-            <Text dimColor>Semanal </Text>
+            <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{pct(sevenDay)}</Text>
           </Text>
         </Box>
