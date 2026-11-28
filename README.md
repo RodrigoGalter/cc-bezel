@@ -1,0 +1,63 @@
+# cc-bezel
+
+Um mod para o Claude Code que desenha uma barra logo acima do prompt:
+
+- **Esquerda:** nome do projeto e branch ativa (`projeto  ⎇ main`). Em HEAD destacado mostra o hash curto.
+- **Direita:** uso do limite de **5h** e do limite **Sem** (semanal), em percentual (verde abaixo de 70%, amarelo a partir de 70%, vermelho a partir de 90%). Fora de uma assinatura, ou antes da primeira leitura, aparece `--`.
+
+**No celular** não há espaço acima do prompt: com um celular conectado, o mod também mostra a barra na linha de status sob o prompt e a desenha no topo da tela, no fundo (backdrop) atrás da conversa. Isso substitui o tema da sessão (só um tema vale por vez, e o engine não deixa ler o anterior para devolvê-lo), e é experimental. Quando o celular sai, o mod limpa o tema, mas só se foi ele quem o definiu. Para nunca mexer no tema, desligue a opção `phoneBackdrop` do plugin (o menu `/config` mostra a opção "Top bar on the phone").
+
+## Preenchimento: o tempo do cache
+
+O fundo da barra é um preenchimento que esvazia da direita para a esquerda conforme o cache do prompt expira. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
+
+| Tempo restante | Cor |
+| --- | --- |
+| tempo total | verde |
+| metade | amarelo |
+| 5 minutos (ou 1/4 do total, se o cache for de 5 minutos) | vermelho |
+| zero | cinza (só a trilha, sem preenchimento) |
+
+As cores se misturam de forma contínua entre esses pontos, sem saltos. Nas telas gráficas (desktop, VS Code, celular) a cor é translúcida (alfa 35%), então o texto continua legível. O terminal não desenha alfa: a cor é misturada de antemão com um fundo escuro, por isso em terminais de fundo claro o tom pode não ficar ideal. Sem nenhuma requisição ainda, só a trilha cinza aparece.
+
+A branch é atualizada ao iniciar a sessão, ao fim de cada turno e a cada 5 segundos. Os percentuais são atualizados sempre que a API informa uma mudança de ponto inteiro.
+
+## Comandos: revisão e auditoria
+
+Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietrich Gebert). As skills ficam em inglês, como no original: instruções e relatório são em inglês simples. Os dois só geram um relatório e não alteram código; cada achado vem numerado, com *o que é*, *problema*, *correção* e *se ignorarmos*.
+
+- `/cc-bezel:review [alvo]` revisa uma mudança: lê o diff e o código que ele toca, e procura bugs, riscos, problemas de escala, testes faltando, lentidão e o que dá para enxugar. Sem alvo, revisa o que está sem commit (ou o último commit).
+- `/cc-bezel:audit [contexto]` audita o repositório. O **contexto** é opcional e livre: uma pasta (`src/api`), um fluxo (`o checkout`), um foco (`segurança`) ou a carga esperada (`milhares de usuários ao mesmo tempo`). Sem contexto, audita tudo.
+
+No lado direito da faixa, antes dos limites, ficam os botões **Review** e **Audit**, nesta ordem: Review, Audit, 5h, Sem. Eles rodam as skills sem contexto. Se a sessão foi aberta antes de as skills existirem, o botão avisa com uma mensagem rápida; nesse caso, reinicie a sessão.
+
+## Instalar
+
+No prompt do Claude Code:
+
+```
+/plugin install cc-bezel --marketplace RodrigoGalter/cc-bezel
+```
+
+Em um terminal:
+
+```bash
+claude plugin install cc-bezel --marketplace RodrigoGalter/cc-bezel
+```
+
+No app desktop, onde `/plugin` não roda: clique em + ao lado da caixa de texto, depois em Plugins, "Add marketplace" com `RodrigoGalter/cc-bezel`, e então "Add plugin". O instalador lê a branch padrão do repositório.
+
+## Usar localmente
+
+```bash
+claude --plugin-dir /caminho/para/cc-bezel
+```
+
+## Desenvolvimento
+
+```bash
+claude plugin validate .
+claude plugin test .
+```
+
+O código está em `hooks/register.tsx` (um hook `ui.render` em `AbovePrompt`); o contrato dos valores guardados em `types/index.d.ts`.

@@ -1,0 +1,14 @@
+{
+  "name": "cc-bezel",
+  "version": "0.1.0",
+  "description": "Barra acima do prompt: projeto e branch à esquerda, uso do limite de 5h e semanal à direita.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "phoneBackdrop": {
+      "type": "boolean",
+      "title": "Top bar on the phone",
+      "description": "When a phone is attached, draw the bar at the top of the screen in the backdrop. This replaces the session theme (only one theme stands at a time) and clears it when the phone leaves. Off: the theme is never touched.",
+      "default": true
+    }
+  }
+}
