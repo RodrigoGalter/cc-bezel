@@ -11,7 +11,7 @@ A branch é atualizada ao iniciar a sessão, ao fim de cada turno e a cada 5 seg
 
 ## Comandos: revisão e auditoria
 
-Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietrich Gebert), em português. Os dois só geram um relatório e não alteram código; cada achado vem numerado, com *o que é*, *problema*, *correção* e *se ignorarmos*.
+Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietrich Gebert). As skills ficam em inglês, como no original: instruções e relatório são em inglês simples. Os dois só geram um relatório e não alteram código; cada achado vem numerado, com *o que é*, *problema*, *correção* e *se ignorarmos*.
 
 - `/cc-bezel:review [alvo]` revisa uma mudança: lê o diff e o código que ele toca, e procura bugs, riscos, problemas de escala, testes faltando, lentidão e o que dá para enxugar. Sem alvo, revisa o que está sem commit (ou o último commit).
 - `/cc-bezel:audit [contexto]` audita o repositório. O **contexto** é opcional e livre: uma pasta (`src/api`), um fluxo (`o checkout`), um foco (`segurança`) ou a carga esperada (`milhares de usuários ao mesmo tempo`). Sem contexto, audita tudo.
