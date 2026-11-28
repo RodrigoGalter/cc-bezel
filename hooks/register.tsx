@@ -53,6 +53,26 @@ async function syncStatus($: EngineInterface) {
   }
 }
 
+let isThemed = false
+
+// A phone has no slot above its screen: draw the bar in the backdrop, at the
+// top of the screen, behind the conversation, under a veil of opacity 0.
+async function syncTheme($: EngineInterface) {
+  try {
+    const hasPhone = (await $.session.surfaces()).includes('mobile')
+
+    if (hasPhone && !isThemed) {
+      isThemed = true
+      await $.theme.set({ backdrop: { scene: 'cc-bezel', glass: { blur: 0, opacity: 0 } } })
+    } else if (!hasPhone && isThemed) {
+      isThemed = false
+      await $.theme.set({})
+    }
+  } catch {
+    // the band and the status line still show it
+  }
+}
+
 async function refreshRepo($: EngineInterface) {
   try {
     const root = await $.session.root()
@@ -85,6 +105,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await refreshRepo($)
     await refreshLimits($)
+    await syncTheme($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
     $.clock.every(REFRESH_MS, () => refreshRepo($))
 
@@ -93,6 +114,7 @@ export const register: Register = on => {
 
   on('session.attach', async ($, e, next) => {
     const result = await next(e)
+    await syncTheme($)
     await syncStatus($)
 
     return result
@@ -100,6 +122,7 @@ export const register: Register = on => {
 
   on('session.detach', async ($, e, next) => {
     const result = await next(e)
+    await syncTheme($)
     await syncStatus($)
 
     return result
@@ -117,6 +140,31 @@ export const register: Register = on => {
     await refreshRepo($)
 
     return next(e)
+  })
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    if (e.props.plugin !== 'cc-bezel') {
+      return next(e)
+    }
+
+    const { project, branch } = await read($, repo)
+    const { fiveHour, sevenDay } = await read($, limits)
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box position="absolute" top={0} left={0} right={0} paddingX={1}>
+        <Box flexDirection="row" justifyContent="space-between">
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end" bold>
+              {branch ? `${project || '…'} ⎇ ${branch}` : project || '…'}
+            </Text>
+          </Box>
+          <Box flexShrink={0}>
+            <Text>{`5h ${formatPct(fiveHour)} · Sem ${formatPct(sevenDay)}`}</Text>
+          </Box>
+        </Box>
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

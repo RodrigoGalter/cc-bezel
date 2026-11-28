@@ -42,3 +42,19 @@ test('the band draws on every surface', async ($, on) => {
     await ui.unmount()
   }
 })
+
+test('the backdrop scene draws the bar at the top on mobile', async ($, on) => {
+  on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 12, sevenDay: 34 }, version: 1 } }))
+
+  const ui = await $.ui.mount({
+    plugin: 'cc-bezel',
+    component: 'Backdrop',
+    requestId: 'cc-bezel',
+    surface: 'mobile',
+    props: { scene: 'cc-bezel', plugin: 'cc-bezel', glass: false },
+  })
+
+  expect(await ui.find({ type: 'Text', text: /5h 12%/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Sem 34%/ })).toBeTruthy()
+  await ui.unmount()
+})
