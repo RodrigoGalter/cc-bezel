@@ -30,6 +30,29 @@ const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() || 
 
 let lastKey = ''
 
+const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
+
+// Mobile apps may not draw the AbovePrompt band: mirror it in the status line
+// under the prompt whenever a phone is attached.
+async function syncStatus($: EngineInterface) {
+  try {
+    const surfaces = await $.session.surfaces()
+
+    if (!surfaces.includes('mobile')) {
+      $.ui.status(undefined)
+      return
+    }
+
+    const { project, branch } = await read($, repo)
+    const { fiveHour, sevenDay } = await read($, limits)
+    const where = branch ? `${project} ⎇ ${branch}` : project || '…'
+
+    $.ui.status(`${where}  ·  5h ${formatPct(fiveHour)}  ·  Semanal ${formatPct(sevenDay)}`)
+  } catch {
+    // the band still draws where the surface has it
+  }
+}
+
 async function refreshRepo($: EngineInterface) {
   try {
     const root = await $.session.root()
@@ -43,6 +66,7 @@ async function refreshRepo($: EngineInterface) {
     if (key !== lastKey) {
       lastKey = key
       await update($, repo, () => ({ project, branch }))
+      await syncStatus($)
     }
   } catch {
     // keep the previous reading
@@ -54,6 +78,7 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
   await update($, limits, prev =>
     prev.fiveHour === next.fiveHour && prev.sevenDay === next.sevenDay ? prev : next,
   )
+  await syncStatus($)
 }
 
 export const register: Register = on => {
@@ -64,6 +89,20 @@ export const register: Register = on => {
     $.clock.every(REFRESH_MS, () => refreshRepo($))
 
     return next(e)
+  })
+
+  on('session.attach', async ($, e, next) => {
+    const result = await next(e)
+    await syncStatus($)
+
+    return result
+  })
+
+  on('session.detach', async ($, e, next) => {
+    const result = await next(e)
+    await syncStatus($)
+
+    return result
   })
 
   on('session.measure', async ($, e, next) => {
@@ -89,7 +128,7 @@ export const register: Register = on => {
     const { fiveHour, sevenDay } = await read($, limits)
     const { Box, Text } = $.ui.resolve(e)
 
-    const pct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
+    const pct = formatPct
 
     return (
       <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
