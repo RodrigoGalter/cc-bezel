@@ -5,8 +5,6 @@ Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 - **Esquerda:** nome do projeto e branch ativa (`projeto  ⎇ main`). Em HEAD destacado mostra o hash curto.
 - **Direita:** uso do limite de **5h** e do limite **Sem** (semanal), em percentual (verde abaixo de 70%, amarelo a partir de 70%, vermelho a partir de 90%). Fora de uma assinatura, ou antes da primeira leitura, aparece `--`.
 
-**No celular** não há espaço acima do prompt: com um celular conectado, o mod também mostra a barra na linha de status sob o prompt e a desenha no topo da tela, no fundo (backdrop) atrás da conversa. Isso substitui o tema da sessão (só um tema vale por vez, e o engine não deixa ler o anterior para devolvê-lo), e é experimental. Quando o celular sai, o mod limpa o tema, mas só se foi ele quem o definiu. Para nunca mexer no tema, desligue a opção `phoneBackdrop` do plugin (o menu `/config` mostra a opção "Top bar on the phone").
-
 ## Preenchimento: o tempo do cache
 
 O fundo da barra é um preenchimento que esvazia da direita para a esquerda conforme o cache do prompt expira. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
@@ -18,7 +16,7 @@ O fundo da barra é um preenchimento que esvazia da direita para a esquerda conf
 | 5 minutos (ou 1/4 do total, se o cache for de 5 minutos) | vermelho |
 | zero | cinza (só a trilha, sem preenchimento) |
 
-As cores se misturam de forma contínua entre esses pontos, sem saltos. Nas telas gráficas (desktop, VS Code, celular) a cor é translúcida (alfa 35%), então o texto continua legível. O terminal não desenha alfa: a cor é misturada de antemão com um fundo escuro, por isso em terminais de fundo claro o tom pode não ficar ideal. Sem nenhuma requisição ainda, só a trilha cinza aparece.
+As cores se misturam de forma contínua entre esses pontos, sem saltos. Nas telas gráficas (desktop, VS Code) a cor é translúcida (alfa 35%), então o texto continua legível. O terminal não desenha alfa: a cor é misturada de antemão com um fundo escuro, por isso em terminais de fundo claro o tom pode não ficar ideal. Sem nenhuma requisição ainda, só a trilha cinza aparece.
 
 A branch é atualizada ao iniciar a sessão, ao fim de cada turno e a cada 5 segundos. Os percentuais são atualizados sempre que a API informa uma mudança de ponto inteiro.
 
