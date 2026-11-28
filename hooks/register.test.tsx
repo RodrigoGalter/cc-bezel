@@ -9,7 +9,9 @@ const BAND = {
     isCollapsed: false,
     isWorking: false,
     maxRows: 5,
-    columns: 100,
+    bodyColumns: 100,
+    scroll: { offset: 0, bodyRows: 5 },
+    view: {},
   },
 } as const
 
