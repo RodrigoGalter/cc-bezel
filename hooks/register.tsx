@@ -30,6 +30,8 @@ const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() || 
 
 let lastKey = ''
 
+const run = ($: EngineInterface, command: string) => $.command.run({ command, args: '' })
+
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
 // Mobile apps may not draw the AbovePrompt band: mirror it in the status line
@@ -174,7 +176,7 @@ export const register: Register = on => {
 
     const { project, branch } = await read($, repo)
     const { fiveHour, sevenDay } = await read($, limits)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
 
     const pct = formatPct
 
@@ -187,7 +189,7 @@ export const register: Register = on => {
             {branch ? <Text color="magenta">{branch}</Text> : null}
           </Text>
         </Box>
-        <Box flexShrink={0}>
+        <Box flexShrink={0} flexDirection="row" gap={2}>
           <Text>
             <Text dimColor>5h </Text>
             <Text bold color={colorFor(fiveHour)}>{pct(fiveHour)}</Text>
@@ -195,6 +197,8 @@ export const register: Register = on => {
             <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{pct(sevenDay)}</Text>
           </Text>
+          <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
+          <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
         </Box>
       </Box>
     )

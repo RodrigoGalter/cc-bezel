@@ -9,6 +9,15 @@ Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 
 A branch é atualizada ao iniciar a sessão, ao fim de cada turno e a cada 5 segundos. Os percentuais são atualizados sempre que a API informa uma mudança de ponto inteiro.
 
+## Comandos: revisão e auditoria
+
+Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietrich Gebert), em português. Os dois só geram um relatório e não alteram código; cada achado vem numerado, com *o que é*, *problema*, *correção* e *se ignorarmos*.
+
+- `/cc-bezel:review [alvo]` revisa uma mudança: lê o diff e o código que ele toca, e procura bugs, riscos, problemas de escala, testes faltando, lentidão e o que dá para enxugar. Sem alvo, revisa o que está sem commit (ou o último commit).
+- `/cc-bezel:audit [contexto]` audita o repositório. O **contexto** é opcional e livre: uma pasta (`src/api`), um fluxo (`o checkout`), um foco (`segurança`) ou a carga esperada (`milhares de usuários ao mesmo tempo`). Sem contexto, audita tudo.
+
+A faixa tem os botões **Review** e **Audit**, que rodam os comandos sem contexto.
+
 ## Usar localmente
 
 ```bash
