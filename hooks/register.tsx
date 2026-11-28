@@ -108,7 +108,8 @@ const colorFor = (percent: number | null) => {
   return 'green'
 }
 
-const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path
+// a Windows path has backslashes
+const basename = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 
 let lastKey = ''
 
@@ -175,15 +176,23 @@ async function syncTheme($: EngineInterface) {
   }
 }
 
+// One beat of the timer: the branch, and the clock the fill is drawn from.
 async function pulse($: EngineInterface) {
   await refreshRepo($)
 
-  const { at, ttlMs } = await read($, cache)
-  const now = await $.clock.now()
+  try {
+    const { at, ttlMs } = await read($, cache)
+    const drawn = await read($, tick)
 
-  // once the cache is gone the bar no longer changes: stop redrawing it
-  if (at !== null && now < at + ttlMs + REFRESH_MS) {
-    await update($, tick, () => now)
+    // The bar is final once the clock it was drawn from has reached the expiry.
+    // Until then redraw it from the real time, however long the gap since the
+    // last beat (a machine that slept, a session that was reloaded or resumed).
+    if (at !== null && drawn < at + ttlMs) {
+      const now = await $.clock.now()
+      await update($, tick, () => now)
+    }
+  } catch {
+    // the next beat tries again: a timer period that throws ends the interval
   }
 }
 
@@ -229,7 +238,7 @@ export const register: Register = (on, options) => {
   isBackdropOn = options.phoneBackdrop !== false
 
   on('session.start', async ($, e, next) => {
-    await refreshRepo($)
+    await pulse($)
     await refreshLimits($)
     await syncTheme($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
@@ -276,12 +285,16 @@ export const register: Register = (on, options) => {
       const wrote1h = (usage.ephemeral_1h_input_tokens ?? 0) > 0
       const wrote5m = (usage.ephemeral_5m_input_tokens ?? 0) > 0
 
-      await update($, cache, prev => ({
-        at: sentAt,
-        // a read alone leaves the lifetime of the last write as it was
-        ttlMs: wrote1h ? HOUR_MS : wrote5m ? FIVE_MIN_MS : prev.ttlMs,
-      }))
-      await update($, tick, () => sentAt)
+      try {
+        await update($, cache, prev => ({
+          at: sentAt,
+          // a read alone leaves the lifetime of the last write as it was
+          ttlMs: wrote1h ? HOUR_MS : wrote5m ? FIVE_MIN_MS : prev.ttlMs,
+        }))
+        await update($, tick, () => sentAt)
+      } catch {
+        // the bar keeps the last reading; the response is not ours to lose
+      }
     }
 
     return result

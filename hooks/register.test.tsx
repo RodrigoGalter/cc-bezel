@@ -395,3 +395,89 @@ test('a branch write that failed is tried again on the next beat', async ($: any
   await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
   expect(state.values.repo).toEqual({ project: 'cc-bezel', branch: 'feature' })
 })
+
+// --- a cache of five minutes, and the beat after a long gap
+
+test('a 5-minute cache turns red with a quarter of its life left', async ($: any, on: any) => {
+  // 75 s left of 300 s: the red mark is a quarter of a short lifetime, not 5 minutes
+  const red = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 225_000)
+
+  expect(red.fill?.width).toBe('25%')
+  expect(red.fill?.backgroundColor).toBe('rgba(248, 81, 73, 0.35)')
+})
+
+test('a 5-minute cache is yellow at half its life', async ($: any, on: any) => {
+  const half = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 150_000)
+
+  expect(half.fill?.width).toBe('50%')
+  expect(half.fill?.backgroundColor).toBe('rgba(227, 179, 65, 0.35)')
+})
+
+test('a fresh 5-minute cache is green and full', async ($: any, on: any) => {
+  const fresh = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 0)
+
+  expect(fresh.fill?.width).toBe('100%')
+  expect(fresh.fill?.backgroundColor).toBe('rgba(63, 185, 80, 0.35)')
+})
+
+// Starts a session the way the engine does, with the clock at `nowMs`: the start runs one beat.
+async function startAt($: any, on: any, initial: Record<string, unknown>, nowMs: number) {
+  const state = store(initial)
+
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: '/work/cc-bezel' }))
+  on('vcs.detect', () => ({
+    vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: 'main', defaultBranch: 'main', remote: null,
+  }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('clock.now', () => ({ value: nowMs }))
+  on('clock.every', () => ({ value: {} }))
+  on('ui.status', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
+
+  return state.values
+}
+
+test('after a long gap the first beat draws the expired cache, not the old reading', async ($: any, on: any) => {
+  // the machine slept with half the cache left, and woke two hours later
+  const values = await startAt($, on, { cache: { at: 0, ttlMs: HOUR }, tick: HOUR / 2 }, 2 * HOUR)
+
+  expect(values.tick).toBe(2 * HOUR)
+})
+
+test('once the drawn clock has reached the expiry the beat leaves it alone', async ($: any, on: any) => {
+  const values = await startAt($, on, { cache: { at: 0, ttlMs: HOUR }, tick: HOUR + 10 }, 5 * HOUR)
+
+  expect(values.tick).toBe(HOUR + 10)
+})
+
+test('a cache not seen yet draws nothing to catch up on', async ($: any, on: any) => {
+  const values = await startAt($, on, { cache: { at: null, ttlMs: HOUR }, tick: 0 }, 2 * HOUR)
+
+  expect(values.tick).toBe(0)
+})
+
+// --- the project name on Windows
+
+test('a Windows project path gives the folder name, not the whole path', async ($: any, on: any) => {
+  const state = store({})
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: 'C:\\Users\\me\\cc-bezel\\' }))
+  // not in a working copy: the label falls back to the session's root
+  on('vcs.detect', () => null)
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: {} }))
+  on('ui.status', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: 'C:\\Users\\me\\cc-bezel', surface: 'terminal', isInteractive: true })
+
+  expect(state.values.repo).toEqual({ project: 'cc-bezel', branch: null })
+})
