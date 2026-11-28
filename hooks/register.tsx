@@ -18,8 +18,6 @@ const cache = atom(
 )
 // the last time the fill was recomputed: a write redraws the bar
 const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
-// whether this mod set the session theme: it survives a reload, so a detach can still clear it
-const themed = atom({ plugin: 'cc-bezel', key: 'themed' } as const, false)
 
 const REFRESH_MS = 5000
 const HOUR_MS = 3_600_000
@@ -125,57 +123,6 @@ async function run($: EngineInterface, command: string) {
 
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
-// The words the status line and the phone backdrop share.
-const label = (project: string, branch: string | null) =>
-  branch ? `${project || '…'} ⎇ ${branch}` : project || '…'
-const limitsLine = (fiveHour: number | null, sevenDay: number | null, gap = ' · ') =>
-  `5h ${formatPct(fiveHour)}${gap}Sem ${formatPct(sevenDay)}`
-
-// Mobile apps may not draw the AbovePrompt band: mirror it in the status line
-// under the prompt whenever a phone is attached.
-async function syncStatus($: EngineInterface) {
-  try {
-    const surfaces = await $.session.surfaces()
-
-    if (!surfaces.includes('mobile')) {
-      $.ui.status(undefined)
-      return
-    }
-
-    const { project, branch } = await read($, repo)
-    const { fiveHour, sevenDay } = await read($, limits)
-
-    $.ui.status(`${label(project, branch)}  ·  ${limitsLine(fiveHour, sevenDay, '  ·  ')}`)
-  } catch {
-    // the band still draws where the surface has it
-  }
-}
-
-let isBackdropOn = true
-
-// A phone has no slot above its screen: draw the bar in the backdrop, at the
-// top of the screen, behind the conversation, under a veil of opacity 0.
-// `$.theme.set` replaces the whole theme and the engine has no way to read it
-// back, so this is opt-out (`phoneBackdrop`) and the mod clears only a theme it set.
-// (`theme.set({})` is refused: a set names at least one attribute, so clear it.)
-async function syncTheme($: EngineInterface) {
-  try {
-    const hasPhone = (await $.session.surfaces()).includes('mobile')
-    const isSet = await read($, themed)
-    const isWanted = hasPhone && isBackdropOn
-
-    if (isWanted && !isSet) {
-      await $.theme.set({ backdrop: { scene: 'cc-bezel', glass: { blur: 0, opacity: 0 } } })
-      await update($, themed, () => true)
-    } else if (!isWanted && isSet) {
-      await $.theme.clear()
-      await update($, themed, () => false)
-    }
-  } catch {
-    // the band and the status line still show it
-  }
-}
-
 // One beat of the timer: the branch, and the clock the fill is drawn from.
 async function pulse($: EngineInterface) {
   await refreshRepo($)
@@ -196,18 +143,13 @@ async function pulse($: EngineInterface) {
   }
 }
 
-// Everything the bar and the phone backdrop draw. Read while drawing, so a write to
+// Everything the bar draws. Read while drawing, so a write to
 // any of the five values redraws them.
 async function readBar($: EngineInterface) {
   const { project, branch } = await read($, repo)
   const { fiveHour, sevenDay } = await read($, limits)
 
   return { project, branch, fiveHour, sevenDay, state: await read($, cache), now: await read($, tick) }
-}
-
-async function syncPhone($: EngineInterface) {
-  await syncTheme($)
-  await syncStatus($)
 }
 
 async function refreshRepo($: EngineInterface) {
@@ -224,7 +166,6 @@ async function refreshRepo($: EngineInterface) {
       await update($, repo, () => ({ project, branch }))
       // only now: a failed write leaves the key stale, so the next beat tries again
       lastKey = key
-      await syncStatus($)
     }
   } catch {
     // keep the previous reading
@@ -237,38 +178,19 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
     await update($, limits, prev =>
       prev.fiveHour === next.fiveHour && prev.sevenDay === next.sevenDay ? prev : next,
     )
-    await syncStatus($)
   } catch {
     // keep the previous reading, and let the hook that called go on to `next(e)`
   }
 }
 
-export const register: Register = (on, options) => {
-  isBackdropOn = options.phoneBackdrop !== false
-
+export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await pulse($)
     await refreshLimits($)
-    await syncTheme($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
     $.clock.every(REFRESH_MS, () => pulse($))
 
     return next(e)
-  })
-
-  // a phone coming or going changes what the theme and the status line should hold
-  on('session.attach', async ($, e, next) => {
-    const result = await next(e)
-    await syncPhone($)
-
-    return result
-  })
-
-  on('session.detach', async ($, e, next) => {
-    const result = await next(e)
-    await syncPhone($)
-
-    return result
   })
 
   on('session.measure', async ($, e, next) => {
@@ -313,31 +235,6 @@ export const register: Register = (on, options) => {
     await refreshRepo($)
 
     return next(e)
-  })
-
-  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
-    if (e.props.plugin !== 'cc-bezel') {
-      return next(e)
-    }
-
-    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
-    const { Box, Text } = $.ui.resolve(e)
-
-    return (
-      <Box position="absolute" top={0} left={0} right={0} height={1} paddingX={1}>
-        {fillLayers(Box, e.surface, now, state)}
-        <Box flexDirection="row" justifyContent="space-between" flexGrow={1}>
-          <Box flexShrink={1}>
-            <Text wrap="truncate-end" bold>
-              {label(project, branch)}
-            </Text>
-          </Box>
-          <Box flexShrink={0}>
-            <Text>{limitsLine(fiveHour, sevenDay)}</Text>
-          </Box>
-        </Box>
-      </Box>
-    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

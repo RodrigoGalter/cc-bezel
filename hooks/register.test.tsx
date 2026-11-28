@@ -17,7 +17,6 @@ const BAND = {
 
 const HOUR = 3_600_000
 const DEFAULTS: Record<string, unknown> = {
-  themed: false,
   repo: { project: 'p', branch: 'b' },
   limits: { fiveHour: 1, sevenDay: 2 },
   cache: { at: null, ttlMs: HOUR },
@@ -88,27 +87,11 @@ test('the band shows project, branch and both limits', async ($: any, on: any) =
 test('the band draws on every surface', async ($: any, on: any) => {
   on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 1, sevenDay: 2 }, version: 1 } }))
 
-  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
     expect(await ui.find({ type: 'Text', text: /Sem/ })).toBeTruthy()
     await ui.unmount()
   }
-})
-
-test('the backdrop scene draws the bar at the top on mobile', async ($: any, on: any) => {
-  on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 12, sevenDay: 34 }, version: 1 } }))
-
-  const ui = await $.ui.mount({
-    plugin: 'cc-bezel',
-    component: 'Backdrop',
-    requestId: 'cc-bezel',
-    surface: 'mobile',
-    props: { scene: 'cc-bezel', plugin: 'cc-bezel', glass: false },
-  })
-
-  expect(await ui.find({ type: 'Text', text: /5h 12%/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Sem 34%/ })).toBeTruthy()
-  await ui.unmount()
 })
 
 test('the fill is full and green while the cache is fresh', async ($: any, on: any) => {
@@ -207,90 +190,11 @@ test('a request that used no cache leaves the count alone', async ($: any, on: a
   expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
 })
 
-// --- theme: set when a phone attaches, cleared only by the mod that set it
-
-function phoneRig($: any, on: any, initial: Record<string, unknown> = {}) {
-  const state = store(initial)
-  const themes: unknown[] = []
-  const clears: unknown[] = []
-  let surfaces: string[] = ['terminal']
-
-  serve(on, state)
-  on('session.surfaces', () => ({ value: surfaces }))
-  on('theme.set', (_: unknown, e: any) => {
-    themes.push(e)
-    return { value: {} }
-  })
-  on('theme.clear', () => {
-    clears.push(1)
-    return { value: {} }
-  })
-  on('ui.status', () => ({ value: undefined }))
-  on('session.attach', (_: unknown, e: any) => ({ clientId: e.clientId }))
-  on('session.detach', (_: unknown, e: any) => ({ clientId: e.clientId }))
-
-  return {
-    state,
-    themes,
-    clears,
-    attach: async () => {
-      surfaces = ['terminal', 'mobile']
-      await $.session.attach({ surface: 'mobile', clientId: 'phone' })
-    },
-    detach: async () => {
-      surfaces = ['terminal']
-      await $.session.detach({ clientId: 'phone', reason: 'detach' })
-    },
-  }
-}
-
-test('a phone attaching sets the backdrop once, leaving clears it', async ($: any, on: any) => {
-  const rig = phoneRig($, on)
-
-  await rig.attach()
-  await rig.attach()
-  expect(rig.themes).toHaveLength(1)
-  expect((rig.themes[0] as any).backdrop.scene).toBe('cc-bezel')
-  expect(rig.state.values.themed).toBe(true)
-
-  await rig.detach()
-  expect(rig.themes).toHaveLength(1)
-  expect(rig.clears).toHaveLength(1)
-  expect(rig.state.values.themed).toBe(false)
-})
-
-test('a detach does not wipe a theme this mod never set', async ($: any, on: any) => {
-  const rig = phoneRig($, on)
-
-  await rig.detach()
-  expect(rig.themes).toHaveLength(0)
-  expect(rig.clears).toHaveLength(0)
-})
-
-test('a reload does not forget it set the theme: the detach still clears it', async ($: any, on: any) => {
-  // what an earlier load stored: this mod set the theme
-  const rig = phoneRig($, on, { themed: true })
-
-  await rig.detach()
-  expect(rig.clears).toHaveLength(1)
-})
-
-test('with the phoneBackdrop option off the theme is never touched', { options: { phoneBackdrop: false } }, async ($: any, on: any) => {
-  const rig = phoneRig($, on)
-
-  await rig.attach()
-  await rig.detach()
-  expect(rig.themes).toHaveLength(0)
-  expect(rig.clears).toHaveLength(0)
-})
-
 // --- limits: parsing and colour marks
 
 test('a measure keeps the 5h and weekly windows and drops the others', async ($: any, on: any) => {
   const state = store({})
   serve(on, state)
-  on('session.surfaces', () => ({ value: ['terminal'] }))
-  on('ui.status', () => ({ value: undefined }))
   on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
 
   await $.session.measure({
@@ -311,7 +215,6 @@ test('a measure that fails to store still reaches the engine', async ($: any, on
   on('state.set', () => {
     throw new Error('store refused')
   })
-  on('session.surfaces', () => ({ value: ['terminal'] }))
   on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
 
   const result = await $.session.measure({
@@ -425,10 +328,8 @@ function sessionRig(
       : { vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: o.branch ?? 'main', defaultBranch: 'main', remote: null },
   )
   on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
-  on('session.surfaces', () => ({ value: ['terminal'] }))
   on('clock.now', () => ({ value: o.nowMs ?? 1000 }))
   on('clock.every', () => ({ value: {} }))
-  on('ui.status', () => ({ value: undefined }))
 
   return {
     values: state.values,
