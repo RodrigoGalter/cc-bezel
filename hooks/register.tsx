@@ -18,6 +18,8 @@ const cache = atom(
 )
 // the last time the fill was recomputed: a write redraws the bar
 const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
+// whether this mod set the session theme: it survives a reload, so a detach can still clear it
+const themed = atom({ plugin: 'cc-bezel', key: 'themed' } as const, false)
 
 const REFRESH_MS = 5000
 const HOUR_MS = 3_600_000
@@ -110,7 +112,15 @@ const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() || 
 
 let lastKey = ''
 
-const run = ($: EngineInterface, command: string) => $.command.run({ command, args: '' })
+// The skills register when the plugin loads: a session that loaded it before they
+// were added does not know them. Say so, instead of a button that does nothing.
+async function run($: EngineInterface, command: string) {
+  try {
+    await $.command.run({ command, args: '' })
+  } catch {
+    $.ui.toast(`/${command} is not loaded in this session: restart it, or type the command`)
+  }
+}
 
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
@@ -135,27 +145,31 @@ async function syncStatus($: EngineInterface) {
   }
 }
 
-let isThemed = false
+let isBackdropOn = true
 
 // A phone has no slot above its screen: draw the bar in the backdrop, at the
 // top of the screen, behind the conversation, under a veil of opacity 0.
+// `$.theme.set` replaces the whole theme and the engine has no way to read it
+// back, so this is opt-out (`phoneBackdrop`) and the mod clears only a theme it set.
+// (`theme.set({})` is refused: a set names at least one attribute, so clear it.)
 async function syncTheme($: EngineInterface) {
   try {
     const hasPhone = (await $.session.surfaces()).includes('mobile')
+    const isSet = await read($, themed)
+    const isWanted = hasPhone && isBackdropOn
 
-    if (hasPhone && !isThemed) {
-      isThemed = true
+    if (isWanted && !isSet) {
       await $.theme.set({ backdrop: { scene: 'cc-bezel', glass: { blur: 0, opacity: 0 } } })
-    } else if (!hasPhone && isThemed) {
-      isThemed = false
-      await $.theme.set({})
+      await update($, themed, () => true)
+    } else if (!isWanted && isSet) {
+      await $.theme.clear()
+      await update($, themed, () => false)
     }
   } catch {
     // the band and the status line still show it
   }
 }
 
-// One beat of the timer: the branch, and the clock the fill is drawn from.
 async function pulse($: EngineInterface) {
   await refreshRepo($)
 
@@ -179,8 +193,9 @@ async function refreshRepo($: EngineInterface) {
     const key = `${project}\0${branch}`
 
     if (key !== lastKey) {
-      lastKey = key
       await update($, repo, () => ({ project, branch }))
+      // only now: a failed write leaves the key stale, so the next beat tries again
+      lastKey = key
       await syncStatus($)
     }
   } catch {
@@ -189,14 +204,20 @@ async function refreshRepo($: EngineInterface) {
 }
 
 async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
-  const next = toLimits(windows ?? (await $.session.usage()).rateLimits)
-  await update($, limits, prev =>
-    prev.fiveHour === next.fiveHour && prev.sevenDay === next.sevenDay ? prev : next,
-  )
-  await syncStatus($)
+  try {
+    const next = toLimits(windows ?? (await $.session.usage()).rateLimits)
+    await update($, limits, prev =>
+      prev.fiveHour === next.fiveHour && prev.sevenDay === next.sevenDay ? prev : next,
+    )
+    await syncStatus($)
+  } catch {
+    // keep the previous reading, and let the hook that called go on to `next(e)`
+  }
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  isBackdropOn = options.phoneBackdrop !== false
+
   on('session.start', async ($, e, next) => {
     await refreshRepo($)
     await refreshLimits($)

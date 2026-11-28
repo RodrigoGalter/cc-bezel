@@ -17,6 +17,7 @@ const BAND = {
 
 const HOUR = 3_600_000
 const DEFAULTS: Record<string, unknown> = {
+  themed: false,
   repo: { project: 'p', branch: 'b' },
   limits: { fiveHour: 1, sevenDay: 2 },
   cache: { at: null, ttlMs: HOUR },
@@ -61,8 +62,8 @@ async function barAt(
   }
 }
 
-test('the band shows project, branch and both limits', async ($, on) => {
-  on('state.get', (_, e) => {
+test('the band shows project, branch and both limits', async ($: any, on: any) => {
+  on('state.get', (_: unknown, e: any) => {
     const key = (e as { key?: string }).key
     if (key === 'repo') {
       return { value: { value: { project: 'cc-bezel', branch: 'main' }, version: 1 } }
@@ -79,7 +80,7 @@ test('the band shows project, branch and both limits', async ($, on) => {
   await ui.unmount()
 })
 
-test('the band draws on every surface', async ($, on) => {
+test('the band draws on every surface', async ($: any, on: any) => {
   on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 1, sevenDay: 2 }, version: 1 } }))
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
@@ -89,7 +90,7 @@ test('the band draws on every surface', async ($, on) => {
   }
 })
 
-test('the backdrop scene draws the bar at the top on mobile', async ($, on) => {
+test('the backdrop scene draws the bar at the top on mobile', async ($: any, on: any) => {
   on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 12, sevenDay: 34 }, version: 1 } }))
 
   const ui = await $.ui.mount({
@@ -105,7 +106,7 @@ test('the backdrop scene draws the bar at the top on mobile', async ($, on) => {
   await ui.unmount()
 })
 
-test('the fill is full and green while the cache is fresh', async ($, on) => {
+test('the fill is full and green while the cache is fresh', async ($: any, on: any) => {
   const { fill, track } = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000)
 
   expect(fill?.width).toBe('100%')
@@ -113,14 +114,14 @@ test('the fill is full and green while the cache is fresh', async ($, on) => {
   expect(track?.backgroundColor).toBe('rgba(128, 128, 128, 0.14)')
 })
 
-test('at half the time the fill is half and yellow', async ($, on) => {
+test('at half the time the fill is half and yellow', async ($: any, on: any) => {
   const { fill } = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000 + HOUR / 2)
 
   expect(fill?.width).toBe('50%')
   expect(fill?.backgroundColor).toBe('rgba(227, 179, 65, 0.35)')
 })
 
-test('the colour blends between the marks, no jumps', async ($, on) => {
+test('the colour blends between the marks, no jumps', async ($: any, on: any) => {
   // 45 minutes left: halfway between green (full) and yellow (half)
   const { fill } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, 15 * 60_000)
 
@@ -128,28 +129,28 @@ test('the colour blends between the marks, no jumps', async ($, on) => {
   expect(fill?.backgroundColor).toBe('rgba(145, 182, 73, 0.35)')
 })
 
-test('with 5 minutes left the fill is red', async ($, on) => {
+test('with 5 minutes left the fill is red', async ($: any, on: any) => {
   const { fill } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR - 5 * 60_000)
 
   expect(fill?.width).toBe('8%')
   expect(fill?.backgroundColor).toBe('rgba(248, 81, 73, 0.35)')
 })
 
-test('at zero the fill is gone and only the gray track is left', async ($, on) => {
+test('at zero the fill is gone and only the gray track is left', async ($: any, on: any) => {
   const { fill, track } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR + 1)
 
   expect(fill).toBeUndefined()
   expect(track?.backgroundColor).toBe('rgba(128, 128, 128, 0.14)')
 })
 
-test('before any request there is only the track', async ($, on) => {
+test('before any request there is only the track', async ($: any, on: any) => {
   const { fill, track } = await barAt($, on, 'desktop', { at: null, ttlMs: HOUR }, 5000)
 
   expect(fill).toBeUndefined()
   expect(track).toBeTruthy()
 })
 
-test('a terminal draws no alpha: the tint is blended onto a dark base', async ($, on) => {
+test('a terminal draws no alpha: the tint is blended onto a dark base', async ($: any, on: any) => {
   const { fill } = await barAt($, on, 'terminal', { at: 0, ttlMs: HOUR }, HOUR / 2)
 
   expect(fill?.backgroundColor).toBe('#5f4e26')
@@ -174,7 +175,7 @@ async function stepWith($: any, on: any, initialCache: unknown, usage: Record<st
   return state.values.cache
 }
 
-test('a request that wrote a 1h cache starts the count for an hour', async ($, on) => {
+test('a request that wrote a 1h cache starts the count for an hour', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: null, ttlMs: 300_000 }, {
     cache_creation_input_tokens: 10, ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 10,
   })
@@ -182,7 +183,7 @@ test('a request that wrote a 1h cache starts the count for an hour', async ($, o
   expect(cache).toEqual({ at: 7000, ttlMs: HOUR })
 })
 
-test('a request that wrote a 5m cache counts five minutes', async ($, on) => {
+test('a request that wrote a 5m cache counts five minutes', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: null, ttlMs: HOUR }, {
     cache_creation_input_tokens: 10, ephemeral_5m_input_tokens: 10, ephemeral_1h_input_tokens: 0,
   })
@@ -190,14 +191,207 @@ test('a request that wrote a 5m cache counts five minutes', async ($, on) => {
   expect(cache).toEqual({ at: 7000, ttlMs: 300_000 })
 })
 
-test('a request that only read the cache renews it and keeps its lifetime', async ($, on) => {
+test('a request that only read the cache renews it and keeps its lifetime', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, { cache_read_input_tokens: 500 })
 
   expect(cache).toEqual({ at: 7000, ttlMs: HOUR })
 })
 
-test('a request that used no cache leaves the count alone', async ($, on) => {
+test('a request that used no cache leaves the count alone', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, {})
 
   expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
+})
+
+// --- theme: set when a phone attaches, cleared only by the mod that set it
+
+function phoneRig($: any, on: any, initial: Record<string, unknown> = {}) {
+  const state = store(initial)
+  const themes: unknown[] = []
+  const clears: unknown[] = []
+  let surfaces: string[] = ['terminal']
+
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  on('session.surfaces', () => ({ value: surfaces }))
+  on('theme.set', (_: unknown, e: any) => {
+    themes.push(e)
+    return { value: {} }
+  })
+  on('theme.clear', () => {
+    clears.push(1)
+    return { value: {} }
+  })
+  on('ui.status', () => ({ value: undefined }))
+  on('session.attach', (_: unknown, e: any) => ({ clientId: e.clientId }))
+  on('session.detach', (_: unknown, e: any) => ({ clientId: e.clientId }))
+
+  return {
+    state,
+    themes,
+    clears,
+    attach: async () => {
+      surfaces = ['terminal', 'mobile']
+      await $.session.attach({ surface: 'mobile', clientId: 'phone' })
+    },
+    detach: async () => {
+      surfaces = ['terminal']
+      await $.session.detach({ clientId: 'phone', reason: 'detach' })
+    },
+  }
+}
+
+test('a phone attaching sets the backdrop once, leaving clears it', async ($: any, on: any) => {
+  const rig = phoneRig($, on)
+
+  await rig.attach()
+  await rig.attach()
+  expect(rig.themes).toHaveLength(1)
+  expect((rig.themes[0] as any).backdrop.scene).toBe('cc-bezel')
+  expect(rig.state.values.themed).toBe(true)
+
+  await rig.detach()
+  expect(rig.themes).toHaveLength(1)
+  expect(rig.clears).toHaveLength(1)
+  expect(rig.state.values.themed).toBe(false)
+})
+
+test('a detach does not wipe a theme this mod never set', async ($: any, on: any) => {
+  const rig = phoneRig($, on)
+
+  await rig.detach()
+  expect(rig.themes).toHaveLength(0)
+  expect(rig.clears).toHaveLength(0)
+})
+
+test('a reload does not forget it set the theme: the detach still clears it', async ($: any, on: any) => {
+  // what an earlier load stored: this mod set the theme
+  const rig = phoneRig($, on, { themed: true })
+
+  await rig.detach()
+  expect(rig.clears).toHaveLength(1)
+})
+
+test('with the phoneBackdrop option off the theme is never touched', { options: { phoneBackdrop: false } }, async ($: any, on: any) => {
+  const rig = phoneRig($, on)
+
+  await rig.attach()
+  await rig.detach()
+  expect(rig.themes).toHaveLength(0)
+  expect(rig.clears).toHaveLength(0)
+})
+
+// --- limits: parsing and colour marks
+
+test('a measure keeps the 5h and weekly windows and drops the others', async ($: any, on: any) => {
+  const state = store({})
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => state.set(e.key, e.value))
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
+
+  await $.session.measure({
+    context: { window: 200_000 },
+    rateLimits: [
+      { kind: 'spend_limit', percentUsed: 5 },
+      { kind: 'five_hour', percentUsed: 23.4 },
+      { kind: 'seven_day', percentUsed: 91 },
+    ],
+    changed: ['rateLimits'],
+  })
+
+  expect(state.values.limits).toEqual({ fiveHour: 23.4, sevenDay: 91 })
+})
+
+test('a measure that fails to store still reaches the engine', async ($: any, on: any) => {
+  on('state.get', () => ({ value: { value: { fiveHour: null, sevenDay: null }, version: 0 } }))
+  on('state.set', () => {
+    throw new Error('store refused')
+  })
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
+
+  const result = await $.session.measure({
+    context: { window: 200_000 },
+    rateLimits: [{ kind: 'five_hour', percentUsed: 10 }],
+    changed: ['rateLimits'],
+  })
+
+  expect(result).toEqual({ changed: ['rateLimits'] })
+})
+
+test('the limits turn green, yellow at 70% and red at 90%', async ($: any, on: any) => {
+  let fiveHour: number | null = null
+  on('state.get', (_: unknown, e: any) => store({ limits: { fiveHour, sevenDay: null } }).get(e.key))
+
+  const colourOf = async (value: number | null) => {
+    fiveHour = value
+
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
+    await ui.unmount()
+
+    return texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))?.props.color
+  }
+
+  expect(await colourOf(69.9)).toBe('green')
+  expect(await colourOf(70)).toBe('yellow')
+  expect(await colourOf(89.9)).toBe('yellow')
+  expect(await colourOf(90)).toBe('red')
+  expect(await colourOf(null)).toBeUndefined()
+})
+
+// --- the buttons
+
+test('a Review button the session cannot run says so in a toast', async ($: any, on: any) => {
+  const state = store({})
+  const toasts: unknown[] = []
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('command.run', () => {
+    throw new Error('unknown command')
+  })
+  on('ui.toast', (_: unknown, e: any) => {
+    toasts.push(e)
+    return { value: undefined }
+  })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'review' })
+  await ui.unmount()
+
+  expect(toasts).toHaveLength(1)
+})
+
+// --- the branch is read again after a failed write
+
+test('a branch write that failed is tried again on the next beat', async ($: any, on: any) => {
+  const state = store({})
+  let isRefused = true
+
+  on('state.get', (_: unknown, e: any) => state.get(e.key))
+  on('state.set', (_: unknown, e: any) => {
+    if (isRefused && e.key === 'repo') {
+      // another write keeps beating this one: nothing is stored
+      return { value: { isSet: false, version: 0 } }
+    }
+    return state.set(e.key, e.value)
+  })
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: '/work/cc-bezel' }))
+  on('vcs.detect', () => ({
+    vcs: 'git', root: '/', mainRoot: '/work/cc-bezel', revision: 'abc1234def', branch: 'feature', defaultBranch: 'main', remote: null,
+  }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('session.surfaces', () => ({ value: ['terminal'] }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.every', () => ({ value: {} }))
+  on('ui.status', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
+  expect(state.values.repo).toEqual({ project: 'p', branch: 'b' })
+
+  isRefused = false
+  await $.session.start({ cwd: '/work/cc-bezel', surface: 'terminal', isInteractive: true })
+  expect(state.values.repo).toEqual({ project: 'cc-bezel', branch: 'feature' })
 })
