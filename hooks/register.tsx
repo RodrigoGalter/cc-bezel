@@ -124,6 +124,12 @@ async function run($: EngineInterface, command: string) {
 
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
+// The words the status line and the phone backdrop share.
+const label = (project: string, branch: string | null) =>
+  branch ? `${project || '…'} ⎇ ${branch}` : project || '…'
+const limitsLine = (fiveHour: number | null, sevenDay: number | null, gap = ' · ') =>
+  `5h ${formatPct(fiveHour)}${gap}Sem ${formatPct(sevenDay)}`
+
 // Mobile apps may not draw the AbovePrompt band: mirror it in the status line
 // under the prompt whenever a phone is attached.
 async function syncStatus($: EngineInterface) {
@@ -137,9 +143,8 @@ async function syncStatus($: EngineInterface) {
 
     const { project, branch } = await read($, repo)
     const { fiveHour, sevenDay } = await read($, limits)
-    const where = branch ? `${project} ⎇ ${branch}` : project || '…'
 
-    $.ui.status(`${where}  ·  5h ${formatPct(fiveHour)}  ·  Sem ${formatPct(sevenDay)}`)
+    $.ui.status(`${label(project, branch)}  ·  ${limitsLine(fiveHour, sevenDay, '  ·  ')}`)
   } catch {
     // the band still draws where the surface has it
   }
@@ -180,6 +185,11 @@ async function pulse($: EngineInterface) {
   if (at !== null && now < at + ttlMs + REFRESH_MS) {
     await update($, tick, () => now)
   }
+}
+
+async function syncPhone($: EngineInterface) {
+  await syncTheme($)
+  await syncStatus($)
 }
 
 async function refreshRepo($: EngineInterface) {
@@ -228,18 +238,17 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // a phone coming or going changes what the theme and the status line should hold
   on('session.attach', async ($, e, next) => {
     const result = await next(e)
-    await syncTheme($)
-    await syncStatus($)
+    await syncPhone($)
 
     return result
   })
 
   on('session.detach', async ($, e, next) => {
     const result = await next(e)
-    await syncTheme($)
-    await syncStatus($)
+    await syncPhone($)
 
     return result
   })
@@ -301,11 +310,11 @@ export const register: Register = (on, options) => {
         <Box flexDirection="row" justifyContent="space-between" flexGrow={1}>
           <Box flexShrink={1}>
             <Text wrap="truncate-end" bold>
-              {branch ? `${project || '…'} ⎇ ${branch}` : project || '…'}
+              {label(project, branch)}
             </Text>
           </Box>
           <Box flexShrink={0}>
-            <Text>{`5h ${formatPct(fiveHour)} · Sem ${formatPct(sevenDay)}`}</Text>
+            <Text>{limitsLine(fiveHour, sevenDay)}</Text>
           </Box>
         </Box>
       </Box>
@@ -323,8 +332,6 @@ export const register: Register = (on, options) => {
     const now = await read($, tick)
     const { Box, Button, Text } = $.ui.resolve(e)
 
-    const pct = formatPct
-
     return (
       <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
         {fillLayers(Box, e.surface, now, state)}
@@ -340,10 +347,10 @@ export const register: Register = (on, options) => {
           <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
           <Text>
             <Text dimColor>5h </Text>
-            <Text bold color={colorFor(fiveHour)}>{pct(fiveHour)}</Text>
+            <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
             <Text dimColor>{'  ·  '}</Text>
             <Text dimColor>Sem </Text>
-            <Text bold color={colorFor(sevenDay)}>{pct(sevenDay)}</Text>
+            <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
           </Text>
         </Box>
       </Box>
