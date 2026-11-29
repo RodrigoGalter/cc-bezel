@@ -30,7 +30,7 @@ Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietri
 
 ## Menu (⋯)
 
-O botão **⋯** no fim da barra abre um painel com mais ferramentas. A primeira é **ASD-STE100**, que roda `/cc-bezel:ste-dev`.
+O botão **⋯** no fim da barra abre um painel com mais ferramentas. A primeira é **STE Mode** (ASD-STE100), que roda `/cc-bezel:ste-dev`.
 
 No lado direito da faixa, antes dos limites, ficam os botões **Review** e **Audit**, nesta ordem: Review, Audit, 5h, Sem. Eles rodam as skills sem contexto. Se a sessão foi aberta antes de as skills existirem, o botão avisa com uma mensagem rápida; nesse caso, reinicie a sessão.
 

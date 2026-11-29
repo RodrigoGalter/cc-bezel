@@ -407,7 +407,7 @@ test('the ⋯ button opens the menu panel', async ($: any, on: any) => {
   expect(opened[0].id).toBe('cc-bezel-menu')
 })
 
-test('the menu lists ASD-STE100 and runs the ste-dev skill', async ($: any, on: any) => {
+test('the menu lists STE Mode and runs the ste-dev skill', async ($: any, on: any) => {
   const ran: any[] = []
   on('command.run', (_: unknown, e: any) => {
     ran.push(e)
@@ -416,7 +416,7 @@ test('the menu lists ASD-STE100 and runs the ste-dev skill', async ($: any, on: 
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...MENU, surface })
-    expect(await ui.find({ type: 'Button', props: { label: 'ASD-STE100' } })).toBeTruthy()
+    expect(await ui.find({ type: 'Button', props: { label: 'STE Mode' } })).toBeTruthy()
     await ui.unmount()
   }
 

@@ -116,7 +116,7 @@ const MENU_PANE = 'cc-bezel-menu'
 const TOOLS = [
   {
     id: 'ste-dev',
-    name: 'ASD-STE100',
+    name: 'STE Mode',
     hint: 'Simplified technical writing (STE-Dev)',
     command: 'cc-bezel:ste-dev',
   },
