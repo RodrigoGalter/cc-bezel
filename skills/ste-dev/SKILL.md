@@ -18,6 +18,10 @@ Alvo informado pelo usuário: `$ARGUMENTS`
 
 Se o alvo for um texto, reescreva-o nas regras abaixo. Se for um assunto, escreva sobre ele nas regras abaixo. Se estiver vazio, aplique as regras a todas as respostas seguintes da conversa.
 
+## Duração e Idioma
+- **Parar:** Encerre o modo quando o usuário pedir (ex: "pare o STE", "modo normal").
+- **Idioma de outra skill:** Siga a regra de idioma de outra skill (ex: `audit` e `review` exigem inglês simples). A regra dela vence. Mantenha as regras de frases no idioma exigido.
+
 ## Regras Obrigatórias
 1. **Frases Curtas:** Limite instruções a no máximo 20 palavras. Limite textos descritivos a no máximo 25 palavras.
 2. **Voz Ativa:** Use sempre a ordem direta (Sujeito + Verbo + Objeto). Nunca use voz passiva (ex: escreva "O sistema valida o token" em vez de "O token é validado pelo sistema").
