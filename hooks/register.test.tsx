@@ -59,7 +59,8 @@ async function barAt(
   const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
   await ui.unmount()
 
-  const icon = texts.find(t => t.text.trim().startsWith('◷'))
+  // the exact match skips the outer text, which also starts with the icon
+  const icon = texts.find(t => /^◷ (--|\d+m)$/.test(t.text.trim()))
   return { text: icon?.text.trim(), color: icon?.props.color }
 }
 
@@ -89,6 +90,14 @@ test('the band draws on every surface', async ($: any, on: any) => {
     expect(await ui.find({ type: 'Text', text: /Sem/ })).toBeTruthy()
     await ui.unmount()
   }
+})
+
+test('the cache time sits left of the 5h limit, a dot between them', async ($: any, on: any) => {
+  serve(on, store({ cache: { at: 0, ttlMs: HOUR }, tick: 0 }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /◷ 60m  ·  5h 1%  ·  Sem 2%/ })).toBeTruthy()
+  await ui.unmount()
 })
 
 test('the cache icon is green and shows 60m while the cache is fresh', async ($: any, on: any) => {

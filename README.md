@@ -7,7 +7,7 @@ Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 
 ## Ícone do cache: o tempo restante
 
-Ao lado do limite de 5h aparece `◷ 42m`: os minutos que faltam para o cache do prompt expirar. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
+À esquerda do limite de 5h, separado por um ponto (`·`), aparece `◷ 42m`: os minutos que faltam para o cache do prompt expirar. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
 
 | Tempo restante | Cor |
 | --- | --- |

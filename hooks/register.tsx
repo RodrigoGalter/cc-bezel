@@ -240,9 +240,10 @@ export const register: Register = on => {
           <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
           <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
           <Text>
+            <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
+            <Text dimColor>{'  ·  '}</Text>
             <Text dimColor>5h </Text>
             <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
-            <Text color={toHex(rgb)}>{minutes === null ? ' ◷ --' : ` ◷ ${minutes}m`}</Text>
             <Text dimColor>{'  ·  '}</Text>
             <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
