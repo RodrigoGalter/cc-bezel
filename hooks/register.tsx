@@ -251,7 +251,7 @@ export const register: Register = on => {
           <Button
             key="menu"
             plain
-            label="⋯"
+            label=" ≡ "
             onPress={() => void $.ui.open({ id: MENU_PANE, title: 'cc-bezel' })}
           />
         </Box>

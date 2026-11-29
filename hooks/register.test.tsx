@@ -409,7 +409,7 @@ const MENU = {
   },
 } as const
 
-test('the ⋯ button opens the menu panel', async ($: any, on: any) => {
+test('the ≡ button opens the menu panel', async ($: any, on: any) => {
   const state = store({})
   const opened: any[] = []
   serve(on, state)
