@@ -373,3 +373,56 @@ test('a Windows project path gives the folder name, not the whole path', async (
 
   expect(rig.values.repo).toEqual({ project: 'cc-bezel', branch: null })
 })
+
+// --- the menu
+
+const MENU = {
+  plugin: 'cc-bezel',
+  component: 'Pane',
+  requestId: 'cc-bezel-menu',
+  props: {
+    title: 'cc-bezel',
+    isFocused: false,
+    bodyColumns: 40,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+test('the ⋯ button opens the menu panel', async ($: any, on: any) => {
+  const state = store({})
+  const opened: any[] = []
+  serve(on, state)
+  on('ui.open', (_: unknown, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'menu' })
+  await ui.unmount()
+
+  expect(opened).toHaveLength(1)
+  expect(opened[0].id).toBe('cc-bezel-menu')
+})
+
+test('the menu lists ASD-STE100 and runs the ste-dev skill', async ($: any, on: any) => {
+  const ran: any[] = []
+  on('command.run', (_: unknown, e: any) => {
+    ran.push(e)
+    return { text: '' }
+  })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...MENU, surface })
+    expect(await ui.find({ type: 'Button', props: { label: 'ASD-STE100' } })).toBeTruthy()
+    await ui.unmount()
+  }
+
+  const ui = await $.ui.mount({ ...MENU, surface: 'terminal' })
+  await ui.press({ key: 'ste-dev' })
+  await ui.unmount()
+
+  expect(ran.at(-1)?.command).toBe('cc-bezel:ste-dev')
+})

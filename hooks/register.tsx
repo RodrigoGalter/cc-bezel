@@ -111,6 +111,17 @@ const basename = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).po
 
 let lastKey = ''
 
+const MENU_PANE = 'cc-bezel-menu'
+// The tools in the menu panel. Each one runs a skill of this plugin.
+const TOOLS = [
+  {
+    id: 'ste-dev',
+    name: 'ASD-STE100',
+    hint: 'Simplified technical writing (STE-Dev)',
+    command: 'cc-bezel:ste-dev',
+  },
+] as const
+
 // The skills register when the plugin loads: a session that loaded it before they
 // were added does not know them. Say so, instead of a button that does nothing.
 async function run($: EngineInterface, command: string) {
@@ -265,7 +276,29 @@ export const register: Register = on => {
             <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
           </Text>
+          <Button
+            key="menu"
+            plain
+            label="⋯"
+            onPress={() => void $.ui.open({ id: MENU_PANE, title: 'cc-bezel' })}
+          />
         </Box>
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: MENU_PANE }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column" gap={1} paddingX={1}>
+        <Text dimColor>Tools</Text>
+        {TOOLS.map(tool => (
+          <Box flexDirection="column">
+            <Button key={tool.id} plain label={tool.name} onPress={() => run($, tool.command)} />
+            <Text dimColor>{tool.hint}</Text>
+          </Box>
+        ))}
       </Box>
     )
   })
