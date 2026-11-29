@@ -101,8 +101,10 @@ const toLimits = (windows: SessionRateLimit[]): BezelLimits => ({
 
 const colorFor = (percent: number | null) => {
   if (percent === null) return undefined
-  if (percent >= 90) return 'red'
-  if (percent >= 70) return 'yellow'
+  // the mark follows the number on screen, which is rounded
+  const shown = Math.round(percent)
+  if (shown >= 90) return 'red'
+  if (shown >= 70) return 'yellow'
   return 'green'
 }
 
@@ -122,13 +124,13 @@ const TOOLS = [
   },
 ] as const
 
-// The skills register when the plugin loads: a session that loaded it before they
-// were added does not know them. Say so, instead of a button that does nothing.
+// A run can be refused for several reasons (a skill this session has not loaded, a
+// Stop, a host limit). Show the real one, instead of a button that does nothing.
 async function run($: EngineInterface, command: string) {
   try {
     await $.command.run({ command, args: '' })
-  } catch {
-    $.ui.toast(`/${command} is not loaded in this session: restart it, or type the command`)
+  } catch (error) {
+    $.ui.toast(`Could not run /${command}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 

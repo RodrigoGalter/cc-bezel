@@ -144,7 +144,7 @@ test('a terminal draws no alpha: the tint is blended onto a dark base', async ($
   expect(fill?.backgroundColor).toBe('#5f4e26')
 })
 
-async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>) {
+async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>, agentId?: string) {
   const state = store({ cache: initialCache })
   serve(on, state)
   on('clock.now', () => ({ value: 7000 }))
@@ -155,7 +155,7 @@ async function stepWith($: any, on: any, initialCache: unknown, usage: Record<st
     }
   })
 
-  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) {
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1, agentId })) {
     // the chunks are not needed
   }
 
@@ -186,6 +186,12 @@ test('a request that only read the cache renews it and keeps its lifetime', asyn
 
 test('a request that used no cache leaves the count alone', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, {})
+
+  expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
+})
+
+test("a subagent's request leaves the count alone", async ($: any, on: any) => {
+  const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, { cache_read_input_tokens: 500 }, 'agent-1')
 
   expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
 })
@@ -237,14 +243,16 @@ test('the limits turn green, yellow at 70% and red at 90%', async ($: any, on: a
     const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
     await ui.unmount()
 
-    return texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))?.props.color
+    const shown = texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))
+    return [shown?.text.trim(), shown?.props.color]
   }
 
-  expect(await colourOf(69.9)).toBe('green')
-  expect(await colourOf(70)).toBe('yellow')
-  expect(await colourOf(89.9)).toBe('yellow')
-  expect(await colourOf(90)).toBe('red')
-  expect(await colourOf(null)).toBeUndefined()
+  // the label and the colour agree, on both sides of each rounded mark
+  expect(await colourOf(69.4)).toEqual(['69%', 'green'])
+  expect(await colourOf(69.5)).toEqual(['70%', 'yellow'])
+  expect(await colourOf(89.4)).toEqual(['89%', 'yellow'])
+  expect(await colourOf(89.5)).toEqual(['90%', 'red'])
+  expect(await colourOf(null)).toEqual(['--', undefined])
 })
 
 // --- the buttons
@@ -266,6 +274,8 @@ test('a Review button the session cannot run says so in a toast', async ($: any,
   await ui.unmount()
 
   expect(toasts).toHaveLength(1)
+  // the command and the reason the engine gave (it skips the throwing mock), not a guessed one
+  expect(JSON.stringify(toasts[0])).toMatch(/Could not run \/cc-bezel:review: no implementation for command\.run/)
 })
 
 // --- the branch is read again after a failed write
