@@ -5,18 +5,18 @@ Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 - **Esquerda:** nome do projeto e branch ativa (`projeto  ⎇ main`). Em HEAD destacado mostra o hash curto.
 - **Direita:** uso do limite de **5h** e do limite **Sem** (semanal), em percentual (verde abaixo de 70%, amarelo a partir de 70%, vermelho a partir de 90%). Fora de uma assinatura, ou antes da primeira leitura, aparece `--`.
 
-## Preenchimento: o tempo do cache
+## Ícone do cache: o tempo restante
 
-O fundo da barra é um preenchimento que esvazia da direita para a esquerda conforme o cache do prompt expira. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
+Ao lado do limite de 5h aparece `◷ 42m`: os minutos que faltam para o cache do prompt expirar. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
 
 | Tempo restante | Cor |
 | --- | --- |
 | tempo total | verde |
 | metade | amarelo |
 | 5 minutos (ou 1/4 do total, se o cache for de 5 minutos) | vermelho |
-| zero | cinza (só a trilha, sem preenchimento) |
+| zero | cinza (`◷ 0m`) |
 
-As cores se misturam de forma contínua entre esses pontos, sem saltos. Nas telas gráficas (desktop, VS Code) a cor é translúcida (alfa 35%), então o texto continua legível. O terminal não desenha alfa: a cor é misturada de antemão com um fundo escuro, por isso em terminais de fundo claro o tom pode não ficar ideal. Sem nenhuma requisição ainda, só a trilha cinza aparece.
+As cores se misturam de forma contínua entre esses pontos, sem saltos. Sem nenhuma requisição ainda, aparece `◷ --` em cinza.
 
 A branch é atualizada ao iniciar a sessão, ao fim de cada turno e a cada 5 segundos. Os percentuais são atualizados sempre que a API informa uma mudança de ponto inteiro.
 

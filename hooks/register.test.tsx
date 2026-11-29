@@ -56,14 +56,11 @@ async function barAt(
   serve(on, state)
 
   const ui = await $.ui.mount({ ...BAND, surface })
-  const boxes = (await ui.findAll({ type: 'Box' })) as { props: Record<string, unknown> }[]
+  const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
   await ui.unmount()
 
-  const layers = boxes.filter(b => b.props.position === 'absolute')
-  return {
-    track: layers.find(b => b.props.width === undefined)?.props,
-    fill: layers.find(b => typeof b.props.width === 'string')?.props,
-  }
+  const icon = texts.find(t => t.text.trim().startsWith('◷'))
+  return { text: icon?.text.trim(), color: icon?.props.color }
 }
 
 test('the band shows project, branch and both limits', async ($: any, on: any) => {
@@ -94,54 +91,57 @@ test('the band draws on every surface', async ($: any, on: any) => {
   }
 })
 
-test('the fill is full and green while the cache is fresh', async ($: any, on: any) => {
-  const { fill, track } = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000)
+test('the cache icon is green and shows 60m while the cache is fresh', async ($: any, on: any) => {
+  const icon = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000)
 
-  expect(fill?.width).toBe('100%')
-  expect(fill?.backgroundColor).toBe('rgba(63, 185, 80, 0.35)')
-  expect(track?.backgroundColor).toBe('rgba(128, 128, 128, 0.14)')
+  expect(icon.text).toBe('◷ 60m')
+  expect(icon.color).toBe('#3fb950')
 })
 
-test('at half the time the fill is half and yellow', async ($: any, on: any) => {
-  const { fill } = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000 + HOUR / 2)
+test('at half the time the icon shows 30m and is yellow', async ($: any, on: any) => {
+  const icon = await barAt($, on, 'desktop', { at: 1000, ttlMs: HOUR }, 1000 + HOUR / 2)
 
-  expect(fill?.width).toBe('50%')
-  expect(fill?.backgroundColor).toBe('rgba(227, 179, 65, 0.35)')
+  expect(icon.text).toBe('◷ 30m')
+  expect(icon.color).toBe('#e3b341')
 })
 
 test('the colour blends between the marks, no jumps', async ($: any, on: any) => {
   // 45 minutes left: halfway between green (full) and yellow (half)
-  const { fill } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, 15 * 60_000)
+  const icon = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, 15 * 60_000)
 
-  expect(fill?.width).toBe('75%')
-  expect(fill?.backgroundColor).toBe('rgba(145, 182, 73, 0.35)')
+  expect(icon.text).toBe('◷ 45m')
+  expect(icon.color).toBe('#91b649')
 })
 
-test('with 5 minutes left the fill is red', async ($: any, on: any) => {
-  const { fill } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR - 5 * 60_000)
+test('with 5 minutes left the icon is red', async ($: any, on: any) => {
+  const icon = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR - 5 * 60_000)
 
-  expect(fill?.width).toBe('8%')
-  expect(fill?.backgroundColor).toBe('rgba(248, 81, 73, 0.35)')
+  expect(icon.text).toBe('◷ 5m')
+  expect(icon.color).toBe('#f85149')
 })
 
-test('at zero the fill is gone and only the gray track is left', async ($: any, on: any) => {
-  const { fill, track } = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR + 1)
+test('at zero the icon shows 0m in gray', async ($: any, on: any) => {
+  const icon = await barAt($, on, 'desktop', { at: 0, ttlMs: HOUR }, HOUR + 1)
 
-  expect(fill).toBeUndefined()
-  expect(track?.backgroundColor).toBe('rgba(128, 128, 128, 0.14)')
+  expect(icon.text).toBe('◷ 0m')
+  expect(icon.color).toBe('#808080')
 })
 
-test('before any request there is only the track', async ($: any, on: any) => {
-  const { fill, track } = await barAt($, on, 'desktop', { at: null, ttlMs: HOUR }, 5000)
+test('before any request the icon shows -- in gray', async ($: any, on: any) => {
+  const icon = await barAt($, on, 'desktop', { at: null, ttlMs: HOUR }, 5000)
 
-  expect(fill).toBeUndefined()
-  expect(track).toBeTruthy()
+  expect(icon.text).toBe('◷ --')
+  expect(icon.color).toBe('#808080')
 })
 
-test('a terminal draws no alpha: the tint is blended onto a dark base', async ($: any, on: any) => {
-  const { fill } = await barAt($, on, 'terminal', { at: 0, ttlMs: HOUR }, HOUR / 2)
+test('the bar has no background fill layers', async ($: any, on: any) => {
+  serve(on, store({ cache: { at: 0, ttlMs: HOUR }, tick: HOUR / 2 }))
 
-  expect(fill?.backgroundColor).toBe('#5f4e26')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const boxes = (await ui.findAll({ type: 'Box' })) as { props: Record<string, unknown> }[]
+  await ui.unmount()
+
+  expect(boxes.some(b => b.props.position === 'absolute')).toBe(false)
 })
 
 async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>, agentId?: string) {
@@ -298,22 +298,22 @@ test('a 5-minute cache turns red with a quarter of its life left', async ($: any
   // 75 s left of 300 s: the red mark is a quarter of a short lifetime, not 5 minutes
   const red = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 225_000)
 
-  expect(red.fill?.width).toBe('25%')
-  expect(red.fill?.backgroundColor).toBe('rgba(248, 81, 73, 0.35)')
+  expect(red.text).toBe('◷ 2m')
+  expect(red.color).toBe('#f85149')
 })
 
 test('a 5-minute cache is yellow at half its life', async ($: any, on: any) => {
   const half = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 150_000)
 
-  expect(half.fill?.width).toBe('50%')
-  expect(half.fill?.backgroundColor).toBe('rgba(227, 179, 65, 0.35)')
+  expect(half.text).toBe('◷ 3m')
+  expect(half.color).toBe('#e3b341')
 })
 
 test('a fresh 5-minute cache is green and full', async ($: any, on: any) => {
   const fresh = await barAt($, on, 'desktop', { at: 0, ttlMs: 300_000 }, 0)
 
-  expect(fresh.fill?.width).toBe('100%')
-  expect(fresh.fill?.backgroundColor).toBe('rgba(63, 185, 80, 0.35)')
+  expect(fresh.text).toBe('◷ 5m')
+  expect(fresh.color).toBe('#3fb950')
 })
 
 // The mocks a session start needs, in one place. `isRefused` makes writes of the repo

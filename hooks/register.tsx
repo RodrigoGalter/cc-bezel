@@ -29,10 +29,6 @@ const GREEN: Rgb = [63, 185, 80]
 const YELLOW: Rgb = [227, 179, 65]
 const RED: Rgb = [248, 81, 73]
 const GRAY: Rgb = [128, 128, 128]
-const FILL_ALPHA = 0.35
-const TRACK_ALPHA = 0.14
-// terminals draw no alpha: the tint is blended onto this (a dark terminal)
-const TERMINAL_BASE: Rgb = [24, 24, 24]
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
   a[0] + (b[0] - a[0]) * t,
@@ -40,18 +36,18 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
   a[2] + (b[2] - a[2]) * t,
 ]
 
-// What is left of the cache's life, as the fill and its colour. The colour runs
+// What is left of the cache's life, in minutes, and its colour. The colour runs
 // green (full) to yellow (half) to red (5 minutes left) to gray (gone), blending
 // all the way. The red mark is 5 minutes, or a quarter of a short lifetime.
-function cacheView(now: number, state: BezelCache): { fill: number; rgb: Rgb } {
-  if (state.at === null) return { fill: 0, rgb: GRAY }
+function cacheView(now: number, state: BezelCache): { minutes: number | null; rgb: Rgb } {
+  if (state.at === null) return { minutes: null, rgb: GRAY }
 
   const ttl = state.ttlMs
   const left = state.at + ttl - Math.max(now, state.at)
   const half = ttl / 2
   const red = Math.min(FIVE_MIN_MS, ttl / 4)
 
-  if (left <= 0) return { fill: 0, rgb: GRAY }
+  if (left <= 0) return { minutes: 0, rgb: GRAY }
 
   const rgb =
     left >= half
@@ -60,39 +56,11 @@ function cacheView(now: number, state: BezelCache): { fill: number; rgb: Rgb } {
         ? mix(RED, YELLOW, (left - red) / (half - red))
         : mix(GRAY, RED, left / red)
 
-  return { fill: Math.min(1, left / ttl), rgb }
+  return { minutes: Math.ceil(left / 60_000), rgb }
 }
 
-const toColor = (surface: string, rgb: Rgb, alpha: number) => {
-  if (surface !== 'terminal') {
-    return `rgba(${rgb.map(Math.round).join(', ')}, ${alpha})`
-  }
-
-  const hex = mix(TERMINAL_BASE, rgb, alpha)
-    .map(c => Math.round(c).toString(16).padStart(2, '0'))
-    .join('')
-
-  return `#${hex}`
-}
-
-// Two layers under the text: the empty track, and the fill that shrinks with the
-// cache. Both are see-through (rgba) where the surface draws alpha.
-function fillLayers(Box: any, surface: string, now: number, state: BezelCache) {
-  const { fill, rgb } = cacheView(now, state)
-
-  return [
-    <Box
-      position="absolute" top={0} bottom={0} left={0} right={0}
-      backgroundColor={toColor(surface, GRAY, TRACK_ALPHA)}
-    />,
-    fill > 0 ? (
-      <Box
-        position="absolute" top={0} bottom={0} left={0} width={`${Math.round(fill * 100)}%`}
-        backgroundColor={toColor(surface, rgb, FILL_ALPHA)}
-      />
-    ) : null,
-  ]
-}
+const toHex = (rgb: Rgb) =>
+  `#${rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')}`
 
 const toLimits = (windows: SessionRateLimit[]): BezelLimits => ({
   fiveHour: windows.find(w => w.kind === 'five_hour')?.percentUsed ?? null,
@@ -257,10 +225,10 @@ export const register: Register = on => {
 
     const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
     const { Box, Button, Text } = $.ui.resolve(e)
+    const { minutes, rgb } = cacheView(now, state)
 
     return (
       <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
-        {fillLayers(Box, e.surface, now, state)}
         <Box flexShrink={1}>
           <Text wrap="truncate-end">
             <Text bold color="cyan">{project || '…'}</Text>
@@ -274,6 +242,7 @@ export const register: Register = on => {
           <Text>
             <Text dimColor>5h </Text>
             <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
+            <Text color={toHex(rgb)}>{minutes === null ? ' ◷ --' : ` ◷ ${minutes}m`}</Text>
             <Text dimColor>{'  ·  '}</Text>
             <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
