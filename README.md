@@ -27,11 +27,11 @@ Adaptados do [ponytail](https://github.com/DietrichGebert/ponytail) (MIT, Dietri
 - `/cc-bezel:review [alvo]` revisa uma mudança: lê o diff e o código que ele toca, e procura bugs, riscos, problemas de escala, testes faltando, lentidão e o que dá para enxugar. Sem alvo, revisa o que está sem commit (ou o último commit).
 - `/cc-bezel:audit [contexto]` audita o repositório. O **contexto** é opcional e livre: uma pasta (`src/api`), um fluxo (`o checkout`), um foco (`segurança`) ou a carga esperada (`milhares de usuários ao mesmo tempo`). Sem contexto, audita tudo.
 
-No lado direito da faixa, entre os limites e o botão de menu, ficam os botões **Review** e **Audit**, nesta ordem: cache, 5h, Sem, Review, Audit, ⋯. Eles rodam as skills sem contexto. Se um botão não conseguir rodar a skill, uma mensagem rápida mostra o erro. Se a sessão foi aberta antes de as skills existirem, reinicie a sessão.
+No lado direito da faixa, entre os limites e o botão de menu, ficam os botões **Review** e **Audit**, nesta ordem: cache, 5h, Sem, Review, Audit, ≡. Eles rodam as skills sem contexto. Se um botão não conseguir rodar a skill, uma mensagem rápida mostra o erro. Se a sessão foi aberta antes de as skills existirem, reinicie a sessão.
 
-## Menu (⋯)
+## Menu (≡)
 
-O botão **⋯** no fim da barra abre um painel com mais ferramentas. A primeira é **STE Mode** (ASD-STE100), que roda `/cc-bezel:ste-dev`.
+O botão **≡** no fim da barra abre um painel com mais ferramentas. A primeira é **STE Mode** (ASD-STE100), que roda `/cc-bezel:ste-dev`.
 
 - `/cc-bezel:ste-dev [texto ou assunto]` escreve em comunicação técnica simplificada (STE-Dev, 80% do ASD-STE100): frases curtas, voz ativa, uma ideia por frase, termos consistentes e verbos no imperativo. Sem texto nem assunto, vale para as respostas seguintes até você pedir para parar. Se outra skill exigir um idioma, como `audit` e `review`, o idioma dela vence.
 
