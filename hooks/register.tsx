@@ -237,8 +237,6 @@ export const register: Register = on => {
           </Text>
         </Box>
         <Box flexShrink={0} flexDirection="row" gap={2}>
-          <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
-          <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
           <Text>
             <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
             <Text dimColor>{'  ·  '}</Text>
@@ -248,6 +246,8 @@ export const register: Register = on => {
             <Text dimColor>Sem </Text>
             <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
           </Text>
+          <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
+          <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
           <Button
             key="menu"
             plain
