@@ -1,6 +1,6 @@
 {
   "name": "cc-bezel",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "A bar above the Claude Code prompt: project and branch, Review and Audit buttons, the 5h and weekly limits, a fill that empties with the prompt cache, and a menu with STE Mode. Includes the audit, review and ste-dev skills.",
   "author": { "name": "Rodrigo Galter", "url": "https://github.com/RodrigoGalter" },
   "types": "./types/index.d.ts"

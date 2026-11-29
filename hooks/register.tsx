@@ -228,32 +228,36 @@ export const register: Register = on => {
     const { minutes, rgb } = cacheView(now, state)
 
     return (
-      <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
-        <Box flexShrink={1}>
-          <Text wrap="truncate-end">
-            <Text bold color="cyan">{project || '…'}</Text>
-            {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
-            {branch ? <Text color="magenta">{branch}</Text> : null}
-          </Text>
-        </Box>
-        <Box flexShrink={0} flexDirection="row" gap={2}>
-          <Text>
-            <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
-            <Text dimColor>{'  ·  '}</Text>
-            <Text dimColor>5h </Text>
-            <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
-            <Text dimColor>{'  ·  '}</Text>
-            <Text dimColor>Sem </Text>
-            <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
-          </Text>
-          <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
-          <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
-          <Button
-            key="menu"
-            plain
-            label=" ≡ "
-            onPress={() => void $.ui.open({ id: MENU_PANE, title: 'cc-bezel' })}
-          />
+      <Box flexDirection="column">
+        {/* the top border: Box has no one-sided border, so draw the line */}
+        <Text dimColor wrap="truncate-end">{'─'.repeat(e.props.bodyColumns)}</Text>
+        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">
+              <Text bold color="cyan">{project || '…'}</Text>
+              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
+              {branch ? <Text color="magenta">{branch}</Text> : null}
+            </Text>
+          </Box>
+          <Box flexShrink={0} flexDirection="row" gap={2}>
+            <Text>
+              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>5h </Text>
+              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>Sem </Text>
+              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
+            </Text>
+            <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
+            <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
+            <Button
+              key="menu"
+              plain
+              label=" ≡ "
+              onPress={() => void $.ui.open({ id: MENU_PANE, title: 'cc-bezel' })}
+            />
+          </Box>
         </Box>
       </Box>
     )
