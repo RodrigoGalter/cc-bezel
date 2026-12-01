@@ -381,7 +381,7 @@ const MENU = {
   component: 'Pane',
   requestId: 'cc-bezel-menu',
   props: {
-    title: 'cc-bezel',
+    title: 'CC Bezel',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',

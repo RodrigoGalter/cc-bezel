@@ -1,4 +1,4 @@
-# cc-bezel
+# CC Bezel
 
 Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 
