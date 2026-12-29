@@ -1,4 +1,4 @@
-# cc-bezel
+# CC Bezel
 
 Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 
@@ -34,6 +34,8 @@ No lado direito da faixa, entre os limites e o botão de menu, ficam os botões 
 O botão **≡** no fim da barra abre um painel com mais ferramentas. A primeira é **STE Mode** (ASD-STE100), que roda `/cc-bezel:ste-dev`.
 
 - `/cc-bezel:ste-dev [texto ou assunto]` escreve em comunicação técnica simplificada (STE-Dev, 80% do ASD-STE100): frases curtas, voz ativa, uma ideia por frase, termos consistentes e verbos no imperativo. Sem texto nem assunto, vale para as respostas seguintes até você pedir para parar. Se outra skill exigir um idioma, como `audit` e `review`, o idioma dela vence.
+
+No painel, o botão **STE Mode: always off/on** liga o modo automático: as regras entram em toda resposta, em todas as sessões, até você desligar no mesmo botão. A escolha fica guardada entre sessões e vale a partir do próximo prompt.
 
 ## Instalar
 

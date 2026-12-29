@@ -34,7 +34,7 @@ function store(initial: Record<string, unknown>) {
     set: (key: string, value: unknown) => {
       values[key] = value
       versions[key] = (versions[key] ?? 0) + 1
-      return { value: { version: versions[key] } }
+      return { value: { isSet: true, version: versions[key] } }
     },
   }
 }
@@ -400,7 +400,7 @@ const MENU = {
   component: 'Pane',
   requestId: 'cc-bezel-menu',
   props: {
-    title: 'cc-bezel',
+    title: 'CC Bezel',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
@@ -444,4 +444,39 @@ test('the menu lists STE Mode and runs the ste-dev skill', async ($: any, on: an
   await ui.unmount()
 
   expect(ran.at(-1)?.command).toBe('cc-bezel:ste-dev')
+})
+
+// --- STE Mode left on
+
+const COMPOSE = { model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] }
+
+test('the menu toggle turns STE Mode on, saves it and adds the rules to the prompt', async ($: any, on: any) => {
+  const state = store({ steAuto: false })
+  const saved: any[] = []
+  serve(on, state)
+  on('store.set', (_: unknown, e: any) => {
+    saved.push(e)
+    return { value: { isSet: true, version: 1 } }
+  })
+
+  const ui = await $.ui.mount({ ...MENU, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', props: { label: 'STE Mode: always off' } })).toBeTruthy()
+  await ui.press({ key: 'ste-auto' })
+  await ui.unmount()
+
+  expect(state.values.steAuto).toBe(true)
+  expect(saved.at(-1)).toMatchObject({ key: 'ste-auto', value: true })
+})
+
+test('with STE Mode on the prompt gets the section; off, it does not', async ($: any, on: any) => {
+  const state = store({ steAuto: true })
+  serve(on, state)
+  on('prompt.compose', () => ({ sections: [] }))
+
+  const withRules = await $.prompt.compose(COMPOSE)
+  expect(withRules.sections.some((s: any) => s.id === 'cc-bezel:ste-mode')).toBe(true)
+
+  state.values.steAuto = false
+  const without = await $.prompt.compose(COMPOSE)
+  expect(without.sections.some((s: any) => s.id === 'cc-bezel:ste-mode')).toBe(false)
 })
