@@ -183,6 +183,54 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
   }
 }
 
+// The bar itself. `border` is the width of the line drawn over it, or 0 for none.
+async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], border: number) {
+  // StatusLine draws only Box, Text and Link: a Link opens an address, it runs nothing.
+  const hasButtons = e.surface !== 'terminal'
+    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const { minutes, rgb } = cacheView(now, state)
+
+    return (
+      <Box flexDirection="column">
+        {/* the top border: Box has no one-sided border, so draw the line */}
+        {border ? <Text dimColor wrap="truncate-end">{'─'.repeat(border)}</Text> : null}
+        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">
+              <Text bold color="cyan">{project || '…'}</Text>
+              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
+              {branch ? <Text color="magenta">{branch}</Text> : null}
+            </Text>
+          </Box>
+          <Box flexShrink={0} flexDirection="row" gap={2}>
+            <Text>
+              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>5h </Text>
+              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>Sem </Text>
+              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
+            </Text>
+            {hasButtons ? <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} /> : null}
+            {hasButtons ? <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} /> : null}
+            {hasButtons ? (
+              <Button
+                key="menu"
+                plain
+                label=" ≡ "
+                onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
+              />
+            ) : (
+              <Text dimColor>/cc-bezel:review  /cc-bezel:audit  /bezel</Text>
+            )}
+          </Box>
+        </Box>
+      </Box>
+    )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
@@ -190,6 +238,11 @@ export const register: Register = on => {
       await update($, steAuto, () => saved === true)
     } catch {
       // keep the default: off
+    }
+    try {
+      await $.command.register({ name: 'bezel', description: 'Open the CC Bezel menu' })
+    } catch {
+      // the bar still draws; only the command is missing
     }
     await pulse($)
     await refreshLimits($)
@@ -243,6 +296,13 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // The terminal bar has no buttons: the menu opens by command.
+  on('command.run', { command: 'bezel' }, async $ => {
+    await $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })
+
+    return { text: 'CC Bezel menu opened.' }
+  })
+
   on('prompt.compose', async ($, e, next) => {
     const result = await next(e)
 
@@ -251,49 +311,22 @@ export const register: Register = on => {
       : result
   })
 
+  // Above the prompt where the surface is not the terminal (mobile, desktop, VS Code).
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) {
+    if (e.props.hasSurvey || e.surface === 'terminal') {
       return next(e)
     }
 
-    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const { minutes, rgb } = cacheView(now, state)
+    return bar($, e, e.props.bodyColumns)
+  })
 
-    return (
-      <Box flexDirection="column">
-        {/* the top border: Box has no one-sided border, so draw the line */}
-        <Text dimColor wrap="truncate-end">{'─'.repeat(e.props.bodyColumns)}</Text>
-        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
-          <Box flexShrink={1}>
-            <Text wrap="truncate-end">
-              <Text bold color="cyan">{project || '…'}</Text>
-              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
-              {branch ? <Text color="magenta">{branch}</Text> : null}
-            </Text>
-          </Box>
-          <Box flexShrink={0} flexDirection="row" gap={2}>
-            <Text>
-              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
-              <Text dimColor>{'  ·  '}</Text>
-              <Text dimColor>5h </Text>
-              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
-              <Text dimColor>{'  ·  '}</Text>
-              <Text dimColor>Sem </Text>
-              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
-            </Text>
-            <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
-            <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
-            <Button
-              key="menu"
-              plain
-              label=" ≡ "
-              onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
-            />
-          </Box>
-        </Box>
-      </Box>
-    )
+  // The terminal draws it under the prompt, in the status line's place.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') {
+      return next(e)
+    }
+
+    return bar($, e, 0)
   })
 
   on('ui.render', { component: 'Pane', requestId: MENU_PANE }, async ($, e) => {

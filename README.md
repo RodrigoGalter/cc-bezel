@@ -1,6 +1,6 @@
 # CC Bezel
 
-Um mod para o Claude Code que desenha uma barra logo acima do prompt:
+Um mod para o Claude Code que desenha uma barra: abaixo do prompt no terminal, acima dele no celular, no desktop e no VS Code. No terminal a barra não tem botões (o ponto da tela que fica abaixo do prompt só aceita texto): use `/cc-bezel:review`, `/cc-bezel:audit` e `/bezel` (abre o painel de ferramentas):
 
 - **Esquerda:** nome do projeto e branch ativa (`projeto  ⎇ main`). Em HEAD destacado mostra o hash curto.
 - **Direita:** uso do limite de **5h** e do limite **Sem** (semanal), em percentual (verde abaixo de 70%, amarelo a partir de 70%, vermelho a partir de 90%). Fora de uma assinatura, ou antes da primeira leitura, aparece `--`.
@@ -66,4 +66,4 @@ claude plugin validate .
 claude plugin test .
 ```
 
-O código está em `hooks/register.tsx` (um hook `ui.render` em `AbovePrompt`); o contrato dos valores guardados em `types/index.d.ts`.
+O código está em `hooks/register.tsx` (hooks `ui.render` em `AbovePrompt` e `StatusLine`); o contrato dos valores guardados em `types/index.d.ts`.
