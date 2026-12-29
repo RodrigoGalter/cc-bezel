@@ -34,7 +34,7 @@ function store(initial: Record<string, unknown>) {
     set: (key: string, value: unknown) => {
       values[key] = value
       versions[key] = (versions[key] ?? 0) + 1
-      return { value: { version: versions[key] } }
+      return { value: { isSet: true, version: versions[key] } }
     },
   }
 }
@@ -59,7 +59,8 @@ async function barAt(
   const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
   await ui.unmount()
 
-  const icon = texts.find(t => t.text.trim().startsWith('◷'))
+  // the exact match skips the outer text, which also starts with the icon
+  const icon = texts.find(t => /^◷ (--|\d+m)$/.test(t.text.trim()))
   return { text: icon?.text.trim(), color: icon?.props.color }
 }
 
@@ -89,6 +90,14 @@ test('the band draws on every surface', async ($: any, on: any) => {
     expect(await ui.find({ type: 'Text', text: /Sem/ })).toBeTruthy()
     await ui.unmount()
   }
+})
+
+test('the cache time sits left of the 5h limit, a dot between them', async ($: any, on: any) => {
+  serve(on, store({ cache: { at: 0, ttlMs: HOUR }, tick: 0 }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /◷ 60m  ·  5h 1%  ·  Sem 2%/ })).toBeTruthy()
+  await ui.unmount()
 })
 
 test('the cache icon is green and shows 60m while the cache is fresh', async ($: any, on: any) => {
@@ -144,7 +153,7 @@ test('the bar has no background fill layers', async ($: any, on: any) => {
   expect(boxes.some(b => b.props.position === 'absolute')).toBe(false)
 })
 
-async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>) {
+async function stepWith($: any, on: any, initialCache: unknown, usage: Record<string, unknown>, agentId?: string) {
   const state = store({ cache: initialCache })
   serve(on, state)
   on('clock.now', () => ({ value: 7000 }))
@@ -155,7 +164,7 @@ async function stepWith($: any, on: any, initialCache: unknown, usage: Record<st
     }
   })
 
-  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) {
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1, agentId })) {
     // the chunks are not needed
   }
 
@@ -186,6 +195,12 @@ test('a request that only read the cache renews it and keeps its lifetime', asyn
 
 test('a request that used no cache leaves the count alone', async ($: any, on: any) => {
   const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, {})
+
+  expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
+})
+
+test("a subagent's request leaves the count alone", async ($: any, on: any) => {
+  const cache = await stepWith($, on, { at: 1000, ttlMs: HOUR }, { cache_read_input_tokens: 500 }, 'agent-1')
 
   expect(cache).toEqual({ at: 1000, ttlMs: HOUR })
 })
@@ -237,14 +252,16 @@ test('the limits turn green, yellow at 70% and red at 90%', async ($: any, on: a
     const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
     await ui.unmount()
 
-    return texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))?.props.color
+    const shown = texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))
+    return [shown?.text.trim(), shown?.props.color]
   }
 
-  expect(await colourOf(69.9)).toBe('green')
-  expect(await colourOf(70)).toBe('yellow')
-  expect(await colourOf(89.9)).toBe('yellow')
-  expect(await colourOf(90)).toBe('red')
-  expect(await colourOf(null)).toBeUndefined()
+  // the label and the colour agree, on both sides of each rounded mark
+  expect(await colourOf(69.4)).toEqual(['69%', 'green'])
+  expect(await colourOf(69.5)).toEqual(['70%', 'yellow'])
+  expect(await colourOf(89.4)).toEqual(['89%', 'yellow'])
+  expect(await colourOf(89.5)).toEqual(['90%', 'red'])
+  expect(await colourOf(null)).toEqual(['--', undefined])
 })
 
 // --- the buttons
@@ -266,6 +283,8 @@ test('a Review button the session cannot run says so in a toast', async ($: any,
   await ui.unmount()
 
   expect(toasts).toHaveLength(1)
+  // the command and the reason the engine gave (it skips the throwing mock), not a guessed one
+  expect(JSON.stringify(toasts[0])).toMatch(/Could not run \/cc-bezel:review: no implementation for command\.run/)
 })
 
 // --- the branch is read again after a failed write
@@ -390,7 +409,7 @@ const MENU = {
   },
 } as const
 
-test('the ⋯ button opens the menu panel', async ($: any, on: any) => {
+test('the ≡ button opens the menu panel', async ($: any, on: any) => {
   const state = store({})
   const opened: any[] = []
   serve(on, state)
@@ -425,4 +444,39 @@ test('the menu lists STE Mode and runs the ste-dev skill', async ($: any, on: an
   await ui.unmount()
 
   expect(ran.at(-1)?.command).toBe('cc-bezel:ste-dev')
+})
+
+// --- STE Mode left on
+
+const COMPOSE = { model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] }
+
+test('the menu toggle turns STE Mode on, saves it and adds the rules to the prompt', async ($: any, on: any) => {
+  const state = store({ steAuto: false })
+  const saved: any[] = []
+  serve(on, state)
+  on('store.set', (_: unknown, e: any) => {
+    saved.push(e)
+    return { value: { isSet: true, version: 1 } }
+  })
+
+  const ui = await $.ui.mount({ ...MENU, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', props: { label: 'STE Mode: always off' } })).toBeTruthy()
+  await ui.press({ key: 'ste-auto' })
+  await ui.unmount()
+
+  expect(state.values.steAuto).toBe(true)
+  expect(saved.at(-1)).toMatchObject({ key: 'ste-auto', value: true })
+})
+
+test('with STE Mode on the prompt gets the section; off, it does not', async ($: any, on: any) => {
+  const state = store({ steAuto: true })
+  serve(on, state)
+  on('prompt.compose', () => ({ sections: [] }))
+
+  const withRules = await $.prompt.compose(COMPOSE)
+  expect(withRules.sections.some((s: any) => s.id === 'cc-bezel:ste-mode')).toBe(true)
+
+  state.values.steAuto = false
+  const without = await $.prompt.compose(COMPOSE)
+  expect(without.sections.some((s: any) => s.id === 'cc-bezel:ste-mode')).toBe(false)
 })

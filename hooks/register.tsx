@@ -19,6 +19,25 @@ const cache = atom(
 // the last time the fill was recomputed: a write redraws the bar
 const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
 
+// STE Mode left on: every prompt carries the rules until the person turns it off.
+// The atom draws the menu; the plugin's store keeps the choice between sessions.
+const steAuto = atom({ plugin: 'cc-bezel', key: 'steAuto' } as const, false)
+const STE_STORE_KEY = 'ste-auto'
+const STE_SECTION = {
+  id: 'cc-bezel:ste-mode',
+  scope: 'session',
+  text: [
+    'STE Mode is on (STE-Dev: simplified technical writing). Apply it to every answer, in the language of the conversation, until the user turns it off:',
+    '- Write short sentences: 20 words at most for an instruction, 25 for a description.',
+    '- Use the active voice. Never use the passive voice.',
+    '- Give one idea per sentence. Put several steps in a numbered list.',
+    '- Use the same word for the same concept. Do not vary technical terms with synonyms.',
+    '- Start each instruction with an imperative verb.',
+    '- Cut greetings, introductions, generic conclusions and filler.',
+    '- Keep essential programming terms (deploy, endpoint, payload, hook) when they are the most exact word.',
+  ].join('\n'),
+} as const
+
 const REFRESH_MS = 5000
 const HOUR_MS = 3_600_000
 const FIVE_MIN_MS = 300_000
@@ -69,8 +88,10 @@ const toLimits = (windows: SessionRateLimit[]): BezelLimits => ({
 
 const colorFor = (percent: number | null) => {
   if (percent === null) return undefined
-  if (percent >= 90) return 'red'
-  if (percent >= 70) return 'yellow'
+  // the mark follows the number on screen, which is rounded
+  const shown = Math.round(percent)
+  if (shown >= 90) return 'red'
+  if (shown >= 70) return 'yellow'
   return 'green'
 }
 
@@ -90,13 +111,13 @@ const TOOLS = [
   },
 ] as const
 
-// The skills register when the plugin loads: a session that loaded it before they
-// were added does not know them. Say so, instead of a button that does nothing.
+// A run can be refused for several reasons (a skill this session has not loaded, a
+// Stop, a host limit). Show the real one, instead of a button that does nothing.
 async function run($: EngineInterface, command: string) {
   try {
     await $.command.run({ command, args: '' })
-  } catch {
-    $.ui.toast(`/${command} is not loaded in this session: restart it, or type the command`)
+  } catch (error) {
+    $.ui.toast(`Could not run /${command}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -164,6 +185,12 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    try {
+      const saved = await $.store.get(STE_STORE_KEY)
+      await update($, steAuto, () => saved === true)
+    } catch {
+      // keep the default: off
+    }
     await pulse($)
     await refreshLimits($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
@@ -216,6 +243,14 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('prompt.compose', async ($, e, next) => {
+    const result = await next(e)
+
+    return (await read($, steAuto))
+      ? { ...result, sections: [...result.sections, STE_SECTION] }
+      : result
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) {
       return next(e)
@@ -226,31 +261,36 @@ export const register: Register = on => {
     const { minutes, rgb } = cacheView(now, state)
 
     return (
-      <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
-        <Box flexShrink={1}>
-          <Text wrap="truncate-end">
-            <Text bold color="cyan">{project || '…'}</Text>
-            {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
-            {branch ? <Text color="magenta">{branch}</Text> : null}
-          </Text>
-        </Box>
-        <Box flexShrink={0} flexDirection="row" gap={2}>
-          <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
-          <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
-          <Text>
-            <Text dimColor>5h </Text>
-            <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
-            <Text color={toHex(rgb)}>{minutes === null ? ' ◷ --' : ` ◷ ${minutes}m`}</Text>
-            <Text dimColor>{'  ·  '}</Text>
-            <Text dimColor>Sem </Text>
-            <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
-          </Text>
-          <Button
-            key="menu"
-            plain
-            label="⋯"
-            onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
-          />
+      <Box flexDirection="column">
+        {/* the top border: Box has no one-sided border, so draw the line */}
+        <Text dimColor wrap="truncate-end">{'─'.repeat(e.props.bodyColumns)}</Text>
+        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">
+              <Text bold color="cyan">{project || '…'}</Text>
+              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
+              {branch ? <Text color="magenta">{branch}</Text> : null}
+            </Text>
+          </Box>
+          <Box flexShrink={0} flexDirection="row" gap={2}>
+            <Text>
+              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>5h </Text>
+              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>Sem </Text>
+              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
+            </Text>
+            <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
+            <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
+            <Button
+              key="menu"
+              plain
+              label=" ≡ "
+              onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
+            />
+          </Box>
         </Box>
       </Box>
     )
@@ -258,6 +298,18 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: MENU_PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
+    const auto = await read($, steAuto)
+
+    // The new value shows at once; a failed save leaves it for this session only.
+    const toggle = async () => {
+      const next = !(await read($, steAuto))
+      await update($, steAuto, () => next)
+      try {
+        await $.store.set(STE_STORE_KEY, next)
+      } catch {
+        $.ui.toast('Could not save the STE Mode choice: it lasts for this session only')
+      }
+    }
 
     return (
       <Box flexDirection="column" gap={1} paddingX={1}>
@@ -268,6 +320,12 @@ export const register: Register = on => {
             <Text dimColor>{tool.hint}</Text>
           </Box>
         ))}
+        <Box flexDirection="column">
+          <Button key="ste-auto" plain label={`STE Mode: always ${auto ? 'on' : 'off'}`} onPress={toggle} />
+          <Text dimColor>
+            {auto ? 'Every answer follows STE until you turn it off' : 'Turn on to apply STE to every answer'}
+          </Text>
+        </Box>
       </Box>
     )
   })
