@@ -11,6 +11,8 @@ Um mod para o Claude Code que desenha uma barra: abaixo do prompt no terminal, a
 
 Antes do limite de 5h aparecem o modelo e o esforço da sessão, cada um com as quatro primeiras letras (por exemplo `opus xhig`, `sonn medi`). O esforço só é conhecido depois da primeira requisição; até lá mostra `--`.
 
+Antes do modelo aparece o contexto, no formato `ctx 40% / 500k`: quanto da janela está preenchido e o tamanho da janela. Até a primeira resposta da sessão, o percentual mostra `--`.
+
 | Tempo restante | Cor |
 | --- | --- |
 | tempo total | verde |

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { BezelCache, BezelLimits, BezelModel, BezelRepo } from '../types'
+import type { BezelCache, BezelContext, BezelLimits, BezelModel, BezelRepo } from '../types'
 
 const repo = atom(
   { plugin: 'cc-bezel', key: 'repo' } as const,
@@ -23,6 +23,12 @@ const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
 const modelAtom = atom(
   { plugin: 'cc-bezel', key: 'model' } as const,
   { model: null, effort: null } as BezelModel,
+)
+
+// How full the context window is, and its size in tokens.
+const contextAtom = atom(
+  { plugin: 'cc-bezel', key: 'context' } as const,
+  { percent: null, window: null } as BezelContext,
 )
 
 // STE Mode left on: every prompt carries the rules until the person turns it off.
@@ -136,6 +142,14 @@ const short = (value: string | number | null | undefined) => {
   return (family ?? text.replace(/^claude-/, '')).slice(0, 4)
 }
 
+// 500000 is '500k', 1000000 is '1M'
+const formatWindow = (tokens: number | null) => {
+  if (tokens === null) return '--'
+  if (tokens >= 1_000_000) return `${Math.round((tokens / 1_000_000) * 10) / 10}M`
+
+  return `${Math.round(tokens / 1000)}k`
+}
+
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
 // One beat of the timer: the branch, and the clock the fill is drawn from.
@@ -166,10 +180,24 @@ async function readBar($: EngineInterface) {
   const { fiveHour, sevenDay } = await read($, limits)
 
   const { model, effort } = await read($, modelAtom)
+  const context = await read($, contextAtom)
 
   return {
-    project, branch, fiveHour, sevenDay, model, effort,
+    project, branch, fiveHour, sevenDay, model, effort, context,
     state: await read($, cache), now: await read($, tick),
+  }
+}
+
+async function refreshContext($: EngineInterface, context?: SessionContextUsage) {
+  try {
+    const { percent, window } = context ?? (await $.session.usage()).context
+    const next: BezelContext = { percent: percent ?? null, window: window ?? null }
+
+    await update($, contextAtom, prev =>
+      prev.percent === next.percent && prev.window === next.window ? prev : next,
+    )
+  } catch {
+    // keep the previous reading
   }
 }
 
@@ -229,7 +257,7 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
 async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], border: number) {
   // StatusLine draws only Box, Text and Link: a Link opens an address, it runs nothing.
   const hasButtons = e.surface !== 'terminal'
-    const { project, branch, fiveHour, sevenDay, model, effort, state, now } = await readBar($)
+    const { project, branch, fiveHour, sevenDay, model, effort, context, state, now } = await readBar($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const { minutes, rgb } = cacheView(now, state)
 
@@ -247,6 +275,10 @@ async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['reso
           </Box>
           <Box flexShrink={0} flexDirection="row" gap={2}>
             <Text>
+              <Text dimColor>ctx </Text>
+              <Text bold>{formatPct(context.percent)}</Text>
+              <Text dimColor>{` / ${formatWindow(context.window)}`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
               <Text color="cyan">{short(model)}</Text>
               <Text dimColor>{' '}{short(effort)}</Text>
               <Text dimColor>{'  ·  '}</Text>
@@ -291,6 +323,7 @@ export const register: Register = on => {
     }
     await pulse($)
     await refreshLimits($)
+    await refreshContext($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
     $.clock.every(REFRESH_MS, () => pulse($))
 
@@ -300,6 +333,10 @@ export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     if (e.changed.includes('rateLimits')) {
       await refreshLimits($, e.rateLimits)
+    }
+
+    if (e.changed.includes('context')) {
+      await refreshContext($, e.context)
     }
 
     return next(e)

@@ -546,3 +546,27 @@ test('the first request of the main loop sets the model and the effort', async (
 
   expect(state.values.model).toEqual({ model: 'claude-sonnet-5-6', effort: 'medium' })
 })
+
+// --- the context
+
+test('the bar shows the context fill and the window size', async ($: any, on: any) => {
+  serve(on, store({ context: { percent: 40, window: 500_000 } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('ctx')
+  expect(texts).toContain('40%')
+  expect(texts).toContain('/ 500k')
+})
+
+test('a window of a million tokens reads 1M', async ($: any, on: any) => {
+  serve(on, store({ context: { percent: 3, window: 1_000_000 } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('/ 1M')
+})
