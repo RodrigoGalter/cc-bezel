@@ -127,13 +127,13 @@ async function run($: EngineInterface, command: string) {
   }
 }
 
-// The first three letters of the model family ('claude-opus-5-6' is 'opu') or of the effort.
+// The first four letters of the model family ('claude-opus-5-6' is 'opus') or of the effort.
 const short = (value: string | number | null | undefined) => {
   if (value === null || value === undefined || value === '') return '--'
   const text = String(value).toLowerCase()
   const family = text.match(/opus|sonnet|haiku|fable/)?.[0]
 
-  return (family ?? text.replace(/^claude-/, '')).slice(0, 3)
+  return (family ?? text.replace(/^claude-/, '')).slice(0, 4)
 }
 
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)

@@ -521,15 +521,15 @@ test('/bezel opens the menu panel', async ($: any, on: any) => {
 
 // --- the model and the effort
 
-test('the bar shows the first three letters of the model and the effort', async ($: any, on: any) => {
+test('the bar shows the first four letters of the model and the effort', async ($: any, on: any) => {
   serve(on, store({ model: { model: 'claude-opus-5-6', effort: 'xhigh' } }))
 
   const ui = await mountBar($, 'desktop')
   const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
   await ui.unmount()
 
-  expect(texts).toContain('opu')
-  expect(texts).toContain('xhi')
+  expect(texts).toContain('opus')
+  expect(texts).toContain('xhig')
 })
 
 test('the first request of the main loop sets the model and the effort', async ($: any, on: any) => {
