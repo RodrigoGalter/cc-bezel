@@ -1,6 +1,6 @@
 # CC Bezel
 
-Um mod para o Claude Code que desenha uma barra logo acima do prompt:
+Um mod para o Claude Code que desenha uma barra: abaixo do prompt no terminal, acima dele no celular, no desktop e no VS Code. No terminal a barra não tem botões (o ponto da tela que fica abaixo do prompt só aceita texto): use `/cc-bezel:review`, `/cc-bezel:audit` e `/bezel` (abre o painel de ferramentas):
 
 - **Esquerda:** nome do projeto e branch ativa (`projeto  ⎇ main`). Em HEAD destacado mostra o hash curto.
 - **Direita:** uso do limite de **5h** e do limite **Sem** (semanal), em percentual (verde abaixo de 70%, amarelo a partir de 70%, vermelho a partir de 90%). Fora de uma assinatura, ou antes da primeira leitura, aparece `--`.
@@ -8,6 +8,10 @@ Um mod para o Claude Code que desenha uma barra logo acima do prompt:
 ## Ícone do cache: o tempo restante
 
 À esquerda do limite de 5h, separado por um ponto (`·`), aparece `◷ 42m`: os minutos que faltam para o cache do prompt expirar. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
+
+Antes do limite de 5h aparecem o modelo e o esforço da sessão, cada um com as quatro primeiras letras (por exemplo `opus xhig`, `sonn medi`). O esforço só é conhecido depois da primeira requisição; até lá mostra `--`.
+
+Antes do modelo aparece o contexto, no formato `ctx 40% / 500k`: quanto da janela está preenchido e o tamanho da janela. Até a primeira resposta da sessão, o percentual mostra `--`.
 
 | Tempo restante | Cor |
 | --- | --- |
@@ -66,4 +70,4 @@ claude plugin validate .
 claude plugin test .
 ```
 
-O código está em `hooks/register.tsx` (um hook `ui.render` em `AbovePrompt`); o contrato dos valores guardados em `types/index.d.ts`.
+O código está em `hooks/register.tsx` (hooks `ui.render` em `AbovePrompt` e `StatusLine`); o contrato dos valores guardados em `types/index.d.ts`.

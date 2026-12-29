@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { BezelCache, BezelLimits, BezelRepo } from '../types'
+import type { BezelCache, BezelContext, BezelLimits, BezelModel, BezelRepo } from '../types'
 
 const repo = atom(
   { plugin: 'cc-bezel', key: 'repo' } as const,
@@ -18,6 +18,18 @@ const cache = atom(
 )
 // the last time the fill was recomputed: a write redraws the bar
 const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
+
+// The model and effort the session runs on. Effort is known from the first request.
+const modelAtom = atom(
+  { plugin: 'cc-bezel', key: 'model' } as const,
+  { model: null, effort: null } as BezelModel,
+)
+
+// How full the context window is, and its size in tokens.
+const contextAtom = atom(
+  { plugin: 'cc-bezel', key: 'context' } as const,
+  { percent: null, window: null } as BezelContext,
+)
 
 // STE Mode left on: every prompt carries the rules until the person turns it off.
 // The atom draws the menu; the plugin's store keeps the choice between sessions.
@@ -121,11 +133,29 @@ async function run($: EngineInterface, command: string) {
   }
 }
 
+// The first four letters of the model family ('claude-opus-5-6' is 'opus') or of the effort.
+const short = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === '') return '--'
+  const text = String(value).toLowerCase()
+  const family = text.match(/opus|sonnet|haiku|fable/)?.[0]
+
+  return (family ?? text.replace(/^claude-/, '')).slice(0, 4)
+}
+
+// 500000 is '500k', 1000000 is '1M'
+const formatWindow = (tokens: number | null) => {
+  if (tokens === null) return '--'
+  if (tokens >= 1_000_000) return `${Math.round((tokens / 1_000_000) * 10) / 10}M`
+
+  return `${Math.round(tokens / 1000)}k`
+}
+
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
 // One beat of the timer: the branch, and the clock the fill is drawn from.
 async function pulse($: EngineInterface) {
   await refreshRepo($)
+  await refreshModel($)
 
   try {
     const { at, ttlMs } = await read($, cache)
@@ -149,7 +179,47 @@ async function readBar($: EngineInterface) {
   const { project, branch } = await read($, repo)
   const { fiveHour, sevenDay } = await read($, limits)
 
-  return { project, branch, fiveHour, sevenDay, state: await read($, cache), now: await read($, tick) }
+  const { model, effort } = await read($, modelAtom)
+  const context = await read($, contextAtom)
+
+  return {
+    project, branch, fiveHour, sevenDay, model, effort, context,
+    state: await read($, cache), now: await read($, tick),
+  }
+}
+
+async function refreshContext($: EngineInterface, context?: SessionContextUsage) {
+  try {
+    const { percent, window } = context ?? (await $.session.usage()).context
+    const next: BezelContext = { percent: percent ?? null, window: window ?? null }
+
+    await update($, contextAtom, prev =>
+      prev.percent === next.percent && prev.window === next.window ? prev : next,
+    )
+  } catch {
+    // keep the previous reading
+  }
+}
+
+async function setModel($: EngineInterface, patch: Partial<BezelModel>) {
+  try {
+    await update($, modelAtom, prev => {
+      const next = { ...prev, ...patch }
+
+      return next.model === prev.model && next.effort === prev.effort ? prev : next
+    })
+  } catch {
+    // keep the previous reading
+  }
+}
+
+// The model can change between turns (/model): read it on every beat.
+async function refreshModel($: EngineInterface) {
+  try {
+    await setModel($, { model: await $.session.model() })
+  } catch {
+    // the session has no model yet
+  }
 }
 
 async function refreshRepo($: EngineInterface) {
@@ -183,6 +253,61 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
   }
 }
 
+// The bar itself. `border` is the width of the line drawn over it, or 0 for none.
+async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], border: number) {
+  // StatusLine draws only Box, Text and Link: a Link opens an address, it runs nothing.
+  const hasButtons = e.surface !== 'terminal'
+    const { project, branch, fiveHour, sevenDay, model, effort, context, state, now } = await readBar($)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const { minutes, rgb } = cacheView(now, state)
+
+    return (
+      <Box flexDirection="column">
+        {/* the top border: Box has no one-sided border, so draw the line */}
+        {border ? <Text dimColor wrap="truncate-end">{'─'.repeat(border)}</Text> : null}
+        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">
+              <Text bold color="cyan">{project || '…'}</Text>
+              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
+              {branch ? <Text color="magenta">{branch}</Text> : null}
+            </Text>
+          </Box>
+          <Box flexShrink={0} flexDirection="row" gap={2}>
+            <Text>
+              <Text dimColor>ctx </Text>
+              <Text bold>{formatPct(context.percent)}</Text>
+              <Text dimColor>{` / ${formatWindow(context.window)}`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text color="cyan">{short(model)}</Text>
+              <Text dimColor>{' '}{short(effort)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>5h </Text>
+              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
+              <Text dimColor>Sem </Text>
+              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
+            </Text>
+            {hasButtons ? <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} /> : null}
+            {hasButtons ? <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} /> : null}
+            {hasButtons ? (
+              <Button
+                key="menu"
+                plain
+                label=" ≡ "
+                onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
+              />
+            ) : (
+              <Text dimColor>/cc-bezel:review  /cc-bezel:audit  /bezel</Text>
+            )}
+          </Box>
+        </Box>
+      </Box>
+    )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
@@ -191,8 +316,14 @@ export const register: Register = on => {
     } catch {
       // keep the default: off
     }
+    try {
+      await $.command.register({ name: 'bezel', description: 'Open the CC Bezel menu' })
+    } catch {
+      // the bar still draws; only the command is missing
+    }
     await pulse($)
     await refreshLimits($)
+    await refreshContext($)
     // the branch can change under us (checkout in a shell, a tool): poll lightly
     $.clock.every(REFRESH_MS, () => pulse($))
 
@@ -204,6 +335,10 @@ export const register: Register = on => {
       await refreshLimits($, e.rateLimits)
     }
 
+    if (e.changed.includes('context')) {
+      await refreshContext($, e.context)
+    }
+
     return next(e)
   })
 
@@ -213,6 +348,11 @@ export const register: Register = on => {
     if (e.agentId) {
       return yield* next(e)
     }
+
+    await setModel($, {
+      model: e.model,
+      effort: e.effort === undefined ? null : String(e.effort),
+    })
 
     const sentAt = await $.clock.now()
     const result = yield* next(e)
@@ -243,6 +383,13 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // The terminal bar has no buttons: the menu opens by command.
+  on('command.run', { command: 'bezel' }, async $ => {
+    await $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })
+
+    return { text: 'CC Bezel menu opened.' }
+  })
+
   on('prompt.compose', async ($, e, next) => {
     const result = await next(e)
 
@@ -251,49 +398,22 @@ export const register: Register = on => {
       : result
   })
 
+  // Above the prompt where the surface is not the terminal (mobile, desktop, VS Code).
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) {
+    if (e.props.hasSurvey || e.surface === 'terminal') {
       return next(e)
     }
 
-    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const { minutes, rgb } = cacheView(now, state)
+    return bar($, e, e.props.bodyColumns)
+  })
 
-    return (
-      <Box flexDirection="column">
-        {/* the top border: Box has no one-sided border, so draw the line */}
-        <Text dimColor wrap="truncate-end">{'─'.repeat(e.props.bodyColumns)}</Text>
-        <Box flexDirection="row" justifyContent="space-between" paddingX={1}>
-          <Box flexShrink={1}>
-            <Text wrap="truncate-end">
-              <Text bold color="cyan">{project || '…'}</Text>
-              {branch ? <Text dimColor>{'  ⎇ '}</Text> : null}
-              {branch ? <Text color="magenta">{branch}</Text> : null}
-            </Text>
-          </Box>
-          <Box flexShrink={0} flexDirection="row" gap={2}>
-            <Text>
-              <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
-              <Text dimColor>{'  ·  '}</Text>
-              <Text dimColor>5h </Text>
-              <Text bold color={colorFor(fiveHour)}>{formatPct(fiveHour)}</Text>
-              <Text dimColor>{'  ·  '}</Text>
-              <Text dimColor>Sem </Text>
-              <Text bold color={colorFor(sevenDay)}>{formatPct(sevenDay)}</Text>
-            </Text>
-            <Button key="review" plain label="Review" onPress={() => run($, 'cc-bezel:review')} />
-            <Button key="audit" plain label="Audit" onPress={() => run($, 'cc-bezel:audit')} />
-            <Button
-              key="menu"
-              plain
-              label=" ≡ "
-              onPress={() => void $.ui.open({ id: MENU_PANE, title: 'CC Bezel' })}
-            />
-          </Box>
-        </Box>
-      </Box>
-    )
+  // The terminal draws it under the prompt, in the status line's place.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') {
+      return next(e)
+    }
+
+    return bar($, e, 0)
   })
 
   on('ui.render', { component: 'Pane', requestId: MENU_PANE }, async ($, e) => {

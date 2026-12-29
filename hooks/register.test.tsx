@@ -15,6 +15,17 @@ const BAND = {
   },
 } as const
 
+// The terminal draws the bar under the prompt (StatusLine); the other surfaces above it.
+const STATUS = {
+  plugin: 'cc-bezel',
+  component: 'StatusLine',
+  requestId: 'cc-bezel-status',
+  props: { text: null, isManaged: false, isWorking: false, maxRows: 1, columns: 100 },
+} as const
+
+const mountBar = ($: any, surface: 'terminal' | 'desktop' | 'vscode') =>
+  $.ui.mount(surface === 'terminal' ? { ...STATUS, surface } : { ...BAND, surface })
+
 const HOUR = 3_600_000
 const DEFAULTS: Record<string, unknown> = {
   repo: { project: 'p', branch: 'b' },
@@ -55,7 +66,7 @@ async function barAt(
   const state = store({ cache, tick: now })
   serve(on, state)
 
-  const ui = await $.ui.mount({ ...BAND, surface })
+  const ui = await mountBar($, surface)
   const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
   await ui.unmount()
 
@@ -73,7 +84,7 @@ test('the band shows project, branch and both limits', async ($: any, on: any) =
     return { value: { value: { fiveHour: 23.4, sevenDay: 91 }, version: 1 } }
   })
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBar($, 'terminal')
 
   expect(await ui.find({ type: 'Text', text: /cc-bezel/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /main/ })).toBeTruthy()
@@ -86,7 +97,7 @@ test('the band draws on every surface', async ($: any, on: any) => {
   on('state.get', () => ({ value: { value: { project: 'p', branch: 'b', fiveHour: 1, sevenDay: 2 }, version: 1 } }))
 
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
-    const ui = await $.ui.mount({ ...BAND, surface })
+    const ui = await mountBar($, surface)
     expect(await ui.find({ type: 'Text', text: /Sem/ })).toBeTruthy()
     await ui.unmount()
   }
@@ -95,7 +106,7 @@ test('the band draws on every surface', async ($: any, on: any) => {
 test('the cache time sits left of the 5h limit, a dot between them', async ($: any, on: any) => {
   serve(on, store({ cache: { at: 0, ttlMs: HOUR }, tick: 0 }))
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const ui = await mountBar($, 'desktop')
   expect(await ui.find({ type: 'Text', text: /◷ 60m  ·  5h 1%  ·  Sem 2%/ })).toBeTruthy()
   await ui.unmount()
 })
@@ -146,7 +157,7 @@ test('before any request the icon shows -- in gray', async ($: any, on: any) => 
 test('the bar has no background fill layers', async ($: any, on: any) => {
   serve(on, store({ cache: { at: 0, ttlMs: HOUR }, tick: HOUR / 2 }))
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const ui = await mountBar($, 'desktop')
   const boxes = (await ui.findAll({ type: 'Box' })) as { props: Record<string, unknown> }[]
   await ui.unmount()
 
@@ -248,11 +259,12 @@ test('the limits turn green, yellow at 70% and red at 90%', async ($: any, on: a
   const colourOf = async (value: number | null) => {
     fiveHour = value
 
-    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const ui = await mountBar($, 'desktop')
     const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
     await ui.unmount()
 
-    const shown = texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))
+    // the value right after the `5h` label (the model and effort can also read `--`)
+    const shown = texts[texts.findIndex(t => t.text.trim() === '5h') + 1]
     return [shown?.text.trim(), shown?.props.color]
   }
 
@@ -278,7 +290,7 @@ test('a Review button the session cannot run says so in a toast', async ($: any,
     return { value: undefined }
   })
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBar($, 'desktop')
   await ui.press({ key: 'review' })
   await ui.unmount()
 
@@ -418,7 +430,7 @@ test('the ≡ button opens the menu panel', async ($: any, on: any) => {
     return { value: { isPlaced: true } }
   })
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const ui = await mountBar($, 'desktop')
   await ui.press({ key: 'menu' })
   await ui.unmount()
 
@@ -479,4 +491,82 @@ test('with STE Mode on the prompt gets the section; off, it does not', async ($:
   state.values.steAuto = false
   const without = await $.prompt.compose(COMPOSE)
   expect(without.sections.some((s: any) => s.id === 'cc-bezel:ste-mode')).toBe(false)
+})
+
+// --- the terminal bar under the prompt
+
+test('on the terminal the bar draws under the prompt, with no buttons and no band above', async ($: any, on: any) => {
+  serve(on, store({}))
+
+  const below = await mountBar($, 'terminal')
+  expect(await below.find({ type: 'Text', text: /5h/ })).toBeTruthy()
+  expect(await below.find({ type: 'Button' })).toBeFalsy()
+  await below.unmount()
+
+  const above = await $.ui.mount({ ...BAND, surface: 'terminal' }).catch(() => null)
+  expect(above ? await above.find({ type: 'Text', text: /5h/ }) : null).toBeFalsy()
+})
+
+test('/bezel opens the menu panel', async ($: any, on: any) => {
+  const opened: any[] = []
+  on('ui.open', (_: unknown, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+
+  await $.command.run({ command: 'bezel', args: '' })
+
+  expect(opened.at(-1)?.id).toBe('cc-bezel-menu')
+})
+
+// --- the model and the effort
+
+test('the bar shows the first four letters of the model and the effort', async ($: any, on: any) => {
+  serve(on, store({ model: { model: 'claude-opus-5-6', effort: 'xhigh' } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('opus')
+  expect(texts).toContain('xhig')
+})
+
+test('the first request of the main loop sets the model and the effort', async ($: any, on: any) => {
+  const state = store({})
+  serve(on, state)
+  on('clock.now', () => ({ value: 7000 }))
+  on('turn.step', async function* () {
+    return { turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: 'm' } }
+  })
+
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-sonnet-5-6', effort: 'medium', messageCount: 1 })) {
+    // drain
+  }
+
+  expect(state.values.model).toEqual({ model: 'claude-sonnet-5-6', effort: 'medium' })
+})
+
+// --- the context
+
+test('the bar shows the context fill and the window size', async ($: any, on: any) => {
+  serve(on, store({ context: { percent: 40, window: 500_000 } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('ctx')
+  expect(texts).toContain('40%')
+  expect(texts).toContain('/ 500k')
+})
+
+test('a window of a million tokens reads 1M', async ($: any, on: any) => {
+  serve(on, store({ context: { percent: 3, window: 1_000_000 } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('/ 1M')
 })
