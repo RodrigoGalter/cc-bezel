@@ -9,6 +9,8 @@ Um mod para o Claude Code que desenha uma barra: abaixo do prompt no terminal, a
 
 À esquerda do limite de 5h, separado por um ponto (`·`), aparece `◷ 42m`: os minutos que faltam para o cache do prompt expirar. O tempo vem de cada requisição do modelo: a contagem recomeça quando uma requisição escreve ou lê o cache, e o tempo total (1 hora ou 5 minutos) é o da última escrita.
 
+Antes do limite de 5h aparecem o modelo e o esforço da sessão, cada um com as três primeiras letras (por exemplo `opu xhi`, `son med`). O esforço só é conhecido depois da primeira requisição; até lá mostra `--`.
+
 | Tempo restante | Cor |
 | --- | --- |
 | tempo total | verde |

@@ -263,7 +263,8 @@ test('the limits turn green, yellow at 70% and red at 90%', async ($: any, on: a
     const texts = (await ui.findAll({ type: 'Text' })) as { text: string; props: Record<string, unknown> }[]
     await ui.unmount()
 
-    const shown = texts.find(t => /^\d+%$|^--$/.test(t.text.trim()))
+    // the value right after the `5h` label (the model and effort can also read `--`)
+    const shown = texts[texts.findIndex(t => t.text.trim() === '5h') + 1]
     return [shown?.text.trim(), shown?.props.color]
   }
 
@@ -516,4 +517,32 @@ test('/bezel opens the menu panel', async ($: any, on: any) => {
   await $.command.run({ command: 'bezel', args: '' })
 
   expect(opened.at(-1)?.id).toBe('cc-bezel-menu')
+})
+
+// --- the model and the effort
+
+test('the bar shows the first three letters of the model and the effort', async ($: any, on: any) => {
+  serve(on, store({ model: { model: 'claude-opus-5-6', effort: 'xhigh' } }))
+
+  const ui = await mountBar($, 'desktop')
+  const texts = ((await ui.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text.trim())
+  await ui.unmount()
+
+  expect(texts).toContain('opu')
+  expect(texts).toContain('xhi')
+})
+
+test('the first request of the main loop sets the model and the effort', async ($: any, on: any) => {
+  const state = store({})
+  serve(on, state)
+  on('clock.now', () => ({ value: 7000 }))
+  on('turn.step', async function* () {
+    return { turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: 'm' } }
+  })
+
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-sonnet-5-6', effort: 'medium', messageCount: 1 })) {
+    // drain
+  }
+
+  expect(state.values.model).toEqual({ model: 'claude-sonnet-5-6', effort: 'medium' })
 })

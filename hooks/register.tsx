@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
-import type { BezelCache, BezelLimits, BezelRepo } from '../types'
+import type { BezelCache, BezelLimits, BezelModel, BezelRepo } from '../types'
 
 const repo = atom(
   { plugin: 'cc-bezel', key: 'repo' } as const,
@@ -18,6 +18,12 @@ const cache = atom(
 )
 // the last time the fill was recomputed: a write redraws the bar
 const tick = atom({ plugin: 'cc-bezel', key: 'tick' } as const, 0)
+
+// The model and effort the session runs on. Effort is known from the first request.
+const modelAtom = atom(
+  { plugin: 'cc-bezel', key: 'model' } as const,
+  { model: null, effort: null } as BezelModel,
+)
 
 // STE Mode left on: every prompt carries the rules until the person turns it off.
 // The atom draws the menu; the plugin's store keeps the choice between sessions.
@@ -121,11 +127,21 @@ async function run($: EngineInterface, command: string) {
   }
 }
 
+// The first three letters of the model family ('claude-opus-5-6' is 'opu') or of the effort.
+const short = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === '') return '--'
+  const text = String(value).toLowerCase()
+  const family = text.match(/opus|sonnet|haiku|fable/)?.[0]
+
+  return (family ?? text.replace(/^claude-/, '')).slice(0, 3)
+}
+
 const formatPct = (value: number | null) => (value === null ? '--' : `${Math.round(value)}%`)
 
 // One beat of the timer: the branch, and the clock the fill is drawn from.
 async function pulse($: EngineInterface) {
   await refreshRepo($)
+  await refreshModel($)
 
   try {
     const { at, ttlMs } = await read($, cache)
@@ -149,7 +165,33 @@ async function readBar($: EngineInterface) {
   const { project, branch } = await read($, repo)
   const { fiveHour, sevenDay } = await read($, limits)
 
-  return { project, branch, fiveHour, sevenDay, state: await read($, cache), now: await read($, tick) }
+  const { model, effort } = await read($, modelAtom)
+
+  return {
+    project, branch, fiveHour, sevenDay, model, effort,
+    state: await read($, cache), now: await read($, tick),
+  }
+}
+
+async function setModel($: EngineInterface, patch: Partial<BezelModel>) {
+  try {
+    await update($, modelAtom, prev => {
+      const next = { ...prev, ...patch }
+
+      return next.model === prev.model && next.effort === prev.effort ? prev : next
+    })
+  } catch {
+    // keep the previous reading
+  }
+}
+
+// The model can change between turns (/model): read it on every beat.
+async function refreshModel($: EngineInterface) {
+  try {
+    await setModel($, { model: await $.session.model() })
+  } catch {
+    // the session has no model yet
+  }
 }
 
 async function refreshRepo($: EngineInterface) {
@@ -187,7 +229,7 @@ async function refreshLimits($: EngineInterface, windows?: SessionRateLimit[]) {
 async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], border: number) {
   // StatusLine draws only Box, Text and Link: a Link opens an address, it runs nothing.
   const hasButtons = e.surface !== 'terminal'
-    const { project, branch, fiveHour, sevenDay, state, now } = await readBar($)
+    const { project, branch, fiveHour, sevenDay, model, effort, state, now } = await readBar($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const { minutes, rgb } = cacheView(now, state)
 
@@ -205,6 +247,9 @@ async function bar($: EngineInterface, e: Parameters<EngineInterface['ui']['reso
           </Box>
           <Box flexShrink={0} flexDirection="row" gap={2}>
             <Text>
+              <Text color="cyan">{short(model)}</Text>
+              <Text dimColor>{' '}{short(effort)}</Text>
+              <Text dimColor>{'  ·  '}</Text>
               <Text color={toHex(rgb)}>{minutes === null ? '◷ --' : `◷ ${minutes}m`}</Text>
               <Text dimColor>{'  ·  '}</Text>
               <Text dimColor>5h </Text>
@@ -266,6 +311,11 @@ export const register: Register = on => {
     if (e.agentId) {
       return yield* next(e)
     }
+
+    await setModel($, {
+      model: e.model,
+      effort: e.effort === undefined ? null : String(e.effort),
+    })
 
     const sentAt = await $.clock.now()
     const result = yield* next(e)
